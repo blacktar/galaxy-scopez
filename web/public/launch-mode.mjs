@@ -29,3 +29,12 @@ export function bindScopeChromeGuard(root){
  const cancel=event=>{if(event.cancelable)event.preventDefault();};
  for(const type of ['selectstart','dragstart','contextmenu'])root.addEventListener(type,cancel,{capture:true});
 }
+
+// Button chrome must never start native page zoom; keep clicks, holds and pointer drags intact.
+export function bindButtonZoomGuard(root){
+ const button=target=>target?.closest?.('button');
+ const onButton=event=>button(event.target)||Array.from(event.touches??[]).some(touch=>button(touch.target));
+ const cancel=event=>{if(onButton(event)&&event.cancelable)event.preventDefault();};
+ for(const type of ['touchstart','touchmove'])root.addEventListener(type,event=>{if(event.touches?.length>1)cancel(event);},{passive:false,capture:true});
+ for(const type of ['gesturestart','gesturechange','gestureend','dblclick'])root.addEventListener(type,cancel,{passive:false,capture:true});
+}

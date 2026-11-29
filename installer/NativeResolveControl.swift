@@ -8,6 +8,25 @@ enum ResolveControlError: Error, LocalizedError {
     var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
 }
 
+enum NativeSocketTransport {
+    static func protect(_ socket: Int32) -> Bool {
+        var enabled: Int32 = 1
+        return setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size)) == 0
+    }
+    static func write(_ socket: Int32, data: Data) -> Bool {
+        return data.withUnsafeBytes { bytes in
+            var sent = 0
+            while sent < bytes.count {
+                let count = Darwin.send(socket, bytes.baseAddress!.advanced(by: sent), bytes.count - sent, 0)
+                if count < 0 && errno == EINTR { continue }
+                if count <= 0 { return false }
+                sent += count
+            }
+            return true
+        }
+    }
+}
+
 enum NativeFullscreenFeedback {
     static func confirmed(before: Bool?, samples: [Bool?]) -> Bool? {
         guard let before = before else { return nil }
@@ -133,6 +152,7 @@ final class NativeResolveControl {
         throw ResolveControlError.message("Resolve’s main window did not take focus. Click its Color-page window once, then try again. No command was sent.")
     }
     static func perform(_ action: String, deadline: Date) throws -> [String: Any] {
+        guard Date() < deadline else { throw ResolveControlError.message("Resolve command expired before execution. No command was sent.") }
         guard let path = paths[action] else { throw ResolveControlError.message("Unsupported Resolve command.") }
         guard trusted(prompt: true) else {
             throw ResolveControlError.message("Allow Galaxy Scopez in Privacy & Security → Device Control and Data Access (Accessibility on older macOS), then tap again.")
@@ -162,17 +182,14 @@ final class NativeResolveControl {
             var samples: [Bool?] = []
             var trace: [[String: Any]] = []
             let start = Date()
-            for _ in 0..<12 {
-                guard Date().addingTimeInterval(0.04) < deadline else { break }
-                Thread.sleep(forTimeInterval: 0.04)
-                let fresh = try? menuElement(application, path: path, deadline: deadline)
-                let state = fresh.flatMap { fullscreenMark($0) }
+            // The action has already been sent once. Do not traverse a rebuilding
+            // fullscreen menu repeatedly just to confirm its checkmark.
+            AXUIElementSetMessagingTimeout(element, 0.05)
+            if Date().addingTimeInterval(0.06) < deadline {
+                let state = fullscreenMark(element)
                 samples.append(state)
                 trace.append(["ms": Int(Date().timeIntervalSince(start) * 1000), "marked": state as Any? ?? NSNull()])
-                if let confirmed = NativeFullscreenFeedback.confirmed(before: before, samples: samples) {
-                    response["fullscreen"] = confirmed
-                    break
-                }
+                if let confirmed = NativeFullscreenFeedback.confirmed(before: before, samples: samples) { response["fullscreen"] = confirmed }
             }
             response["fullscreenReadback"] = trace
             if response["fullscreen"] == nil { response["fullscreenPending"] = true }
@@ -214,7 +231,7 @@ final class NativeResolveServer {
         }
         let bound = withUnsafePointer(to: &address) { pointer in pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
         guard bound == 0, chmod(socketPath, 0o600) == 0, Darwin.listen(listener, 4) == 0 else { stop(); throw ResolveControlError.message("Could not bind native control socket.") }
-        let description: [String: Any] = ["schema": 1, "pid": getpid(), "socket": socketPath, "token": token, "bundleID": Bundle.main.bundleIdentifier ?? "", "transport": "native-ax"]
+        let description: [String: Any] = ["schema": 1, "pid": getpid(), "socket": socketPath, "token": token, "bundleID": Bundle.main.bundleIdentifier ?? "", "transport": "native-ax", "appPath": Bundle.main.bundlePath, "developmentHost": CommandLine.arguments.firstIndex(of: "--development-host").flatMap { index in CommandLine.arguments.count > index + 1 ? CommandLine.arguments[index + 1] : nil } as Any? ?? NSNull()]
         try JSONSerialization.data(withJSONObject: description).write(to: endpoint, options: .atomic)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: endpoint.path)
         queue.async { [self] in
@@ -235,6 +252,7 @@ final class NativeResolveServer {
     func handle(_ client: Int32) {
         var owner: uid_t = 0, group: gid_t = 0
         guard getpeereid(client, &owner, &group) == 0, owner == getuid() else { return }
+        guard NativeSocketTransport.protect(client) else { return }
         var timeout = timeval(tv_sec: 3, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
@@ -253,8 +271,9 @@ final class NativeResolveServer {
         DispatchQueue.main.async {
             defer { semaphore.signal() }
             do {
+                guard Date() < deadline else { throw ResolveControlError.message("Native request expired before execution. No command was sent.") }
                 if action == "gamepads" { response = ["ok": true, "controllers": NativeGamepads.shared.snapshot(), "host": Host.current().localizedName ?? "Resolve Mac"] }
-                else if action == "status" { response = ["ok": true, "trusted": NativeResolveControl.trusted(), "transport": "native-ax", "bundleID": Bundle.main.bundleIdentifier ?? "", "appPath": Bundle.main.bundlePath, "nativeControlRevision": 3, "resolveWindows": NativeResolveControl.windowStatus()] }
+                else if action == "status" { response = ["ok": true, "trusted": NativeResolveControl.trusted(), "transport": "native-ax", "bundleID": Bundle.main.bundleIdentifier ?? "", "appPath": Bundle.main.bundlePath, "nativeControlRevision": 4, "resolveWindows": NativeResolveControl.windowStatus()] }
                 else { response = ["ok": true, "result": try NativeResolveControl.perform(action, deadline: deadline)] }
             } catch { response = ["ok": false, "error": error.localizedDescription] }
         }
@@ -262,10 +281,7 @@ final class NativeResolveServer {
         let output = completed ? response : ["ok": false, "error": "Native command timed out. Check Resolve before tapping again; no command was retried."]
         if var data = try? JSONSerialization.data(withJSONObject: output) {
             data.append(10)
-            data.withUnsafeBytes { bytes in
-                var sent = 0
-                while sent < bytes.count { let count = Darwin.send(client, bytes.baseAddress!.advanced(by: sent), bytes.count - sent, 0); if count <= 0 { break }; sent += count }
-            }
+            _ = NativeSocketTransport.write(client, data: data)
         }
     }
 }

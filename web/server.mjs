@@ -1,3 +1,4 @@
+import {createNativeHelperWatchdog} from './native-helper-watchdog.mjs';
 import {createGamepadHub} from './host-gamepads.mjs';
 import {gradeAudition} from './grade-audition.mjs';
 import {nativeCRC,nativeIngest,nativeIngestStats} from './native-analysis.mjs';
@@ -75,7 +76,9 @@ const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||8765);
 const socketDirectory=`/tmp/ghettoscopez-${process.getuid()}`;fs.mkdirSync(socketDirectory,{recursive:true,mode:0o700});
 if(!nativeIngest)throw Error('Build native analysis before starting local ingest');
 const stopIngest=nativeIngest(`${socketDirectory}/ingest-${port}.sock`,packet=>{try{live.ingestNative(packet);}catch(error){console.error('Local ingest rejected:',error.message);}});
-process.once('SIGINT',()=>{gamepads?.stop();grading?.stop();stopIngest();process.exit(0);});process.once('SIGTERM',()=>{gamepads?.stop();grading?.stop();stopIngest();process.exit(0);});
+const nativeHelperWatchdog=grading&&port===8765&&process.env.GS_NATIVE_HELPER_WATCHDOG!=='0'?createNativeHelperWatchdog():null;
+server.once('listening',()=>{nativeHelperWatchdog?.start();if(nativeHelperWatchdog)console.log('Native helper recovery enabled.');});
+process.once('SIGINT',()=>{nativeHelperWatchdog?.stop();gamepads?.stop();grading?.stop();stopIngest();process.exit(0);});process.once('SIGTERM',()=>{nativeHelperWatchdog?.stop();gamepads?.stop();grading?.stop();stopIngest();process.exit(0);});
 server.listen(port,host,()=>{const scheme=tls?'https':'http',viewerPath='/scopes.html'+(grading?'?grading=1':'');console.log(`Local: ${scheme}://localhost:${port}${viewerPath}`);if(host==='0.0.0.0')for(const list of Object.values(os.networkInterfaces()))for(const n of list||[])if(n.family==='IPv4'&&!n.internal)console.log(`iPad: ${scheme}://${n.address}:${port}${viewerPath}`);console.log('Resolve ingest: loopback POST /api/resolve/input. Ctrl-C stops the server.');});
 
 // Session supervisor IPC is available only to its own child process, never over HTTP.

@@ -1,3 +1,4 @@
+import {bindButtonZoomGuard} from './launch-mode.mjs';
 import {drawExposure} from './exposure-view.mjs';
 import {exposureReferenceLabel,exposureLegend} from './exposure-model.mjs';
 import {bindHoldReset} from './hold-reset.mjs';
@@ -33,7 +34,7 @@ export function mountGPrimeScope({card,openSettings,captureBackground,readExposu
  const ezLegend=document.createElement('div');ezLegend.className='gp-ez-legend';ezLegend.hidden=true;
  const ezLabel=document.createElement('span');ezLabel.className='gp-ez-reference';ezLabel.hidden=true;bar.append(ezLabel);
  const style=document.createElement('style');style.textContent=`
- .gprime-scope>.gp-ez-background{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none;opacity:.25}.gprime-scope>.gp-ez-background[hidden]{display:none}.gprime-scope .gp-ez-legend{display:flex;gap:3px;justify-content:center;padding:3px 12px;flex:none}.gprime-scope .gp-ez-legend[hidden]{display:none}.gp-ez-legend span{display:grid;gap:2px;text-align:center;font-size:9px;color:#aaa;flex:1;max-width:52px}.gp-ez-legend i{display:block;height:7px}.gprime-scope .gp-ez-reference{flex:0 0 auto;padding:4px 12px;text-align:center;color:#aaa;font-size:12px}.gprime-scope .gp-ez-reference[hidden]{display:none}.gprime-scope .gp-top{flex-wrap:wrap}.gprime-scope .gp-sensitivity .gp-ez-toggle{position:absolute;right:0;top:168px;color:#777!important;font-size:14px}.gprime-scope .gp-sensitivity .gp-ez-toggle[aria-pressed=true]{border-color:#aaa!important;background:#222!important;color:#ddd!important}
+ .gprime-scope>.gp-ez-background{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none;opacity:.25}.gprime-scope>.gp-ez-background[hidden]{display:none}.gprime-scope .gp-ez-legend{display:flex;gap:3px;justify-content:center;padding:3px 12px;flex:none}.gprime-scope .gp-ez-legend[hidden]{display:none}.gp-ez-legend span{display:grid;gap:2px;text-align:center;font-size:9px;color:#aaa;flex:1;max-width:52px}.gp-ez-legend i{display:block;height:7px}.gprime-scope .gp-ez-reference{flex:0 0 auto;padding:4px 12px;text-align:center;color:#aaa;font-size:12px}.gprime-scope .gp-ez-reference[hidden]{display:none}.gprime-scope .gp-top{flex-wrap:wrap}.gprime-scope .gp-sensitivity .gp-ez-toggle{position:absolute;right:0;top:168px;font-size:14px}.gprime-scope .gp-sensitivity .gp-ez-toggle[aria-pressed=true]{border-color:#aaa!important;background:#222!important}
  .gprime-scope .ticks{display:none!important}.gprime-scope .gp-unbound canvas{visibility:hidden!important}.gprime-scope .gp-live-plot>span[hidden]{display:none!important}
  #scopes.gprime-only{min-height:0}#scopes.gprime-only .gp-surface{flex:1 1 0;height:auto}.gprime-scope{min-width:0;overflow:auto!important}.gprime-scope>.scopeplot,.gprime-scope>.xaxis{display:none}
  .gprime-scope .gp-top{display:flex;gap:8px;align-items:center;padding:4px 12px;flex-wrap:wrap}.gprime-scope .gp-top button{min-height:36px}.gprime-scope [role=status]{font-size:11px;overflow-wrap:anywhere}
@@ -47,6 +48,7 @@ export function mountGPrimeScope({card,openSettings,captureBackground,readExposu
  @media(max-width:800px) and (orientation:portrait){#scopes.gprime-only .gp-surface,.gprime-scope .gp-surface{grid-template-columns:repeat(2,minmax(0,1fr));min-height:1000px;height:auto;flex:0 0 auto}.gprime-scope .gp-balance{grid-column:1/-1;grid-row:2;min-height:340px}.gprime-scope .gp-live-plot{max-width:360px;justify-self:center}.gprime-scope .gp-saturation{grid-column:1/-1;min-height:320px}}
  @media(max-height:600px) and (orientation:landscape){.gprime-scope .gp-surface{gap:8px;padding:8px;min-height:280px;grid-template-columns:minmax(88px,1fr) minmax(88px,1fr) minmax(180px,3.2fr) minmax(176px,2fr)}.gprime-scope .gp-touch,.gprime-scope .gp-saturation [role=slider]{min-height:180px}.gprime-scope .gp-primary>strong,.gprime-scope .gp-balance>strong,.gprime-scope .gp-saturation strong{font-size:14px}}
 
+ .gprime-scope button{touch-action:none!important;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
  .gprime-scope .gp-surface{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}.gprime-scope .gp-surface *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.gprime-scope .gp-touch,.gprime-scope .gp-saturation [role=slider]{background:linear-gradient(to top,rgba(8,8,8,.2348125),rgba(244,244,244,.2348125))!important;border:1px solid rgba(40,40,40,.5)!important;box-shadow:none!important;outline:none}.gprime-scope .gp-primary>strong,.gprime-scope .gp-saturation strong{grid-column:1!important;justify-self:center;width:100%;text-align:center;white-space:nowrap}
 
  .gprime-scope .gp-sensitivity button,.gprime-scope .gp-saturation [data-plus],.gprime-scope .gp-saturation [data-minus]{background:transparent!important;border:1px solid #3c3c3c!important;color:#3c3c3c!important;box-shadow:none!important}
@@ -89,6 +91,7 @@ export function mountGPrimeScope({card,openSettings,captureBackground,readExposu
  .gprime-scope .gp-pair-labels{position:absolute;left:0;right:0;top:-24px;display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center;font-size:10px;color:#999;pointer-events:none}.gprime-scope .gp-pair-labels[hidden]{display:none!important}
  `;
  card.append(style,bar,surface);
+ bindButtonZoomGuard(card);
  // Safari can begin a viewport/pull-down gesture despite pointer touch-action.
  // Cancel native touch moves locally; pointer events drive ribbons and both Balance views.
  let lastControlTouch=null,lastPointerCancel=null;

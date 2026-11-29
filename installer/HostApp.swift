@@ -6,6 +6,7 @@ final class HostApp: NSObject, NSApplicationDelegate {
     var child: Process?
     var log: FileHandle?
     var nativeControls: NativeResolveServer?
+    var adoptedHost = false
     var stopping = false
     var termination: DispatchSourceSignal?
     let status = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
@@ -31,7 +32,10 @@ final class HostApp: NSObject, NSApplicationDelegate {
             try controls.start()
             nativeControls = controls
         } catch { status.title = error.localizedDescription }
-        if nativeControls != nil { start() }
+        if nativeControls != nil {
+            if CommandLine.arguments.contains("--adopt-host") { adoptedHost = true; status.title = "Server running · port 8765" }
+            else { start() }
+        }
         // The logged-in app owns the permission request, never the root installer.
         // Ask once after installation; development launches do not show onboarding.
         if developmentHost == nil && !UserDefaults.standard.bool(forKey: "resolveControlSetupShownV1") {
@@ -54,7 +58,7 @@ final class HostApp: NSObject, NSApplicationDelegate {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Galaxy Scopez/host.log")
     }
     @objc func start() {
-        guard child == nil else { return }
+        guard child == nil, !adoptedHost else { return }
         stopping = false
         let resources = Bundle.main.resourceURL!
         let host = developmentHost ?? resources.appendingPathComponent("host")
@@ -104,6 +108,15 @@ final class HostApp: NSObject, NSApplicationDelegate {
     }
     @objc func stop() {
         stopping = true
+        if adoptedHost {
+            adoptedHost = false
+            let process = Process()
+            let resources = Bundle.main.resourceURL!
+            let host = developmentHost ?? resources.appendingPathComponent("host")
+            process.executableURL = resources.appendingPathComponent("runtime/node")
+            process.arguments = [host.appendingPathComponent("scripts/grading-session.mjs").path, "stop"]
+            do { try process.run(); process.waitUntilExit() } catch { NSLog("Galaxy Scopez: %@", error.localizedDescription) }
+        }
         if let process = child, process.isRunning { process.terminate() }
         else { status.title = "Server stopped" }
     }
