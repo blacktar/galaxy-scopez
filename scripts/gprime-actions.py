@@ -60,17 +60,45 @@ def recover(info,template):
         node=matches[0]
         if node['index'] in used:continue
         found[role]={'target':list(target(info)),'node':node['index'],'label':label,'count':len(info['nodes'])}
+        # A reference belongs to its captured clip/tree, never a label-only template.
+        if (role=='contrast' and old.get('target')==list(target(info))
+                and old.get('node')==node['index'] and old.get('count')==len(info['nodes'])
+                and type(old.get('pivot')) in (int,float) and 0<old['pivot']<1):
+            found[role]['pivot']=old['pivot']
         used.add(node['index'])
     return found
 
 class GPrimeActions:
-    def __init__(self,press=press_native,sleep=time.sleep):
+    def __init__(self,press=press_native,sleep=time.sleep,state_path=None):
         self.press=press;self.sleep=sleep;self.saved={};self.template={};self.template_context=None;self.scrub=None
+        self.state_path=Path(state_path) if state_path else None;self.records={}
+        if self.state_path:
+            try:
+                records=json.loads(self.state_path.read_text())
+                if isinstance(records,list):
+                    for record in records[-128:]:
+                        self.records[tuple(record['target'])]=record
+            except (OSError,ValueError,KeyError,TypeError):pass
+
+    def restore(self,info):
+        record=self.records.get(target(info))
+        shape=[[node['index'],node['label']] for node in info['nodes']]
+        if not record or record.get('nodes')!=shape:return {}
+        return recover(info,record.get('bindings',{}))
 
     def remember(self,info,bindings):
         if self.template_context!=target(info)[:2]:self.template={};self.template_context=target(info)[:2]
         snapshot={role:dict(value) for role,value in bindings.items()}
         self.saved[target(info)]=snapshot
+        if self.state_path:
+            self.records[target(info)]={'target':list(target(info)),
+                'nodes':[[node['index'],node['label']] for node in info['nodes']], 'bindings':snapshot}
+            while len(self.records)>128:del self.records[next(iter(self.records))]
+            self.state_path.parent.mkdir(parents=True,exist_ok=True)
+            temporary=self.state_path.with_suffix('.tmp')
+            fd=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+            with os.fdopen(fd,'w') as stream:json.dump(list(self.records.values()),stream)
+            os.replace(temporary,self.state_path)
         if snapshot:self.template={role:dict(value) for role,value in snapshot.items()}
         # Session cache bounded; changing projects never reuses another project's template.
         while len(self.saved)>128:del self.saved[next(iter(self.saved))]

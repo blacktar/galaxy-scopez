@@ -40,7 +40,7 @@ export function mountGPrimeBindings({before,call}){
  function render(){
   for(const [role,row]of rows){
    const assigned=bindings[role];
-   row.summary.textContent=assigned?`Bound: ${nodeName(assigned)}${assigned.enabled?'':' (disabled)'}`:'Not bound';
+   row.summary.textContent=assigned?`Bound: ${nodeName(assigned)}${assigned.enabled?'':' (disabled)'}${role==='contrast'&&assigned.pivot!=null?' · Pivot '+Number(assigned.pivot.toFixed(6)):''}`:'Not bound';
    row.select.disabled=busy||!info?.nodes?.length;
    for(const option of row.select.options){const other=Object.entries(bindings).find(([key,value])=>key!==role&&value.node===Number(option.value));option.disabled=!!other;}
    const conflict=Object.entries(bindings).some(([key,value])=>key!==role&&value.node===Number(row.select.value));
@@ -59,13 +59,13 @@ export function mountGPrimeBindings({before,call}){
   rows.set(role,{select,button,summary});select.addEventListener('change',render);
   button.addEventListener('click',async()=>{
    if(busy||!info)return;busy=true;render();
-   try{const result=await call('gprime-bind',{role,node:Number(select.value),nodeLabel:info.nodes.find(node=>node.index===Number(select.value))?.label,nodeCount:info.nodes.length,target:[info.projectId,info.timelineId,info.clipId]});bindings=result.gprimeBindings;window.dispatchEvent(new Event('gprime-bindings-changed'));status.textContent=`${title} bound to ${nodeName(bindings[role])}.`;}
+   try{const request={role,node:Number(select.value),nodeLabel:info.nodes.find(node=>node.index===Number(select.value))?.label,nodeCount:info.nodes.length,target:[info.projectId,info.timelineId,info.clipId]};const result=await call('gprime-bind',request);bindings=result.gprimeBindings;window.dispatchEvent(new Event('gprime-bindings-changed'));status.textContent=`${title} bound to ${nodeName(bindings[role])}.`;}
    catch(error){status.textContent=error.message;}
    finally{busy=false;render();}
   });
   map.append(card);
  }
- fetchButton.addEventListener('click',async()=>{
+ async function fetchNodes(){
   if(busy)return;busy=true;render();
   try{
    info=await call('inspect');bindings=info.gprimeBindings||{};
@@ -77,6 +77,7 @@ export function mountGPrimeBindings({before,call}){
    status.textContent='Nodes fetched. To skip manual node setup, apply the default GPrime PowerGrade supplied with the release to your clip, then fetch its nodes here and bind each GPrime control to its corresponding node.';
   }catch(error){info=null;bindings={};status.textContent=error.message;}
   finally{busy=false;render();}
- });
+ }
+ fetchButton.addEventListener('click',fetchNodes);box.fetchNodes=fetchNodes;
  render();return box;
 }

@@ -3,6 +3,7 @@ import importlib.util
 from pathlib import Path
 import struct
 import unittest
+import types
 spec=importlib.util.spec_from_file_location('bridge',Path(__file__).resolve().parents[1]/'scripts/contrast-panel-bridge.py')
 bridge=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
@@ -70,6 +71,29 @@ class PivotGateTest(unittest.TestCase):
         panel.lock=threading.RLock();panel.feedback=bridge.PivotFeedback()
         panel.refresh_pivot=lambda:None
         with self.assertRaisesRegex(ValueError,'incomplete'):panel.primary_readback()
+
+
+class PivotBindingGraphTest(unittest.TestCase):
+    def panel(self,graph,pivot=.336):
+        panel=object.__new__(bridge.ContrastPanelBridge)
+        panel.feedback=types.SimpleNamespace(values={} if graph is None else {0x1de:graph,0x2bc:4})
+        panel.refresh_pivot=lambda **kwargs:pivot
+        panel.status=lambda:{'ready':True,'connection':7}
+        panel.select_number=lambda node:self.fail('No selection in Timeline or unknown graph')
+        return panel
+    def test_timeline_and_unknown_block_before_selection(self):
+        for graph in (1,None,2):
+            with self.assertRaisesRegex(ValueError,'Timeline|verify'):
+                self.panel(graph).prepare_pivot_binding(15)
+    def test_clip_binding_reads_after_direct_selection_and_rechecks_graph(self):
+        panel=self.panel(0);selected=[]
+        panel.select_number=lambda node:(selected.append(node) or 7)
+        panel.status=lambda:{'ready':True,'connection':7}
+        self.assertEqual(panel.prepare_pivot_binding(15),{'pivot':.336,'connection':7})
+        self.assertEqual(selected,[15])
+        def switched(node):panel.feedback.values[0x1de]=1;return 7
+        panel.select_number=switched
+        with self.assertRaisesRegex(ValueError,'Timeline'):panel.prepare_pivot_binding(15)
 
 
 class FullscreenPivotGateTest(unittest.TestCase):
@@ -154,3 +178,17 @@ class PrimaryRecoveryTest(unittest.TestCase):
         panel._send=lambda *_:setattr(panel,'generation',2)
         with self.assertRaisesRegex(ValueError,'connection changed'):panel.refresh_pivot()
         self.assertFalse(packets)
+
+class WorkingPivotTest(unittest.TestCase):
+    def test_bound_operation_captures_a_working_space_pivot_and_blocks_mid_gesture_changes(self):
+        panel=object.__new__(bridge.ContrastPanelBridge);panel.feedback=bridge.PivotFeedback();panel.expected_pivot=None
+        panel.refresh_pivot=lambda:.435
+        self.assertAlmostEqual(panel.verify_pivot()['pivot'],.435)
+        self.assertTrue(panel.feedback.verified)
+        panel.refresh_pivot=lambda:.436
+        panel._send=lambda *_:self.fail('No encoder movement allowed after Pivot changes')
+        with self.assertRaisesRegex(ValueError,'Pivot changed'):panel.change(10)
+    def test_missing_nonfinite_and_endpoint_pivots_never_arm_an_operation(self):
+        for value in (None,float('nan'),float('inf'),0,1,-.1):
+            panel=object.__new__(bridge.ContrastPanelBridge);panel.expected_pivot=None;panel.feedback=bridge.PivotFeedback();panel.refresh_pivot=lambda:value
+            with self.assertRaises(ValueError):panel.verify_pivot()

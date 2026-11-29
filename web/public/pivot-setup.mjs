@@ -1,0 +1,7 @@
+export function pivotSetupTarget(message=''){return /Contrast\/Ratio|Contrast node/i.test(message)?'contrast':'pivot';}
+export function mountPivotSetup(card,onSetup){
+ const doc=card.ownerDocument;
+ if(!doc.getElementById('fc2-pivot-setup-style')){const style=doc.createElement('style');style.id='fc2-pivot-setup-style';style.textContent='.fc2-pivot-setup{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:#090909;text-align:center}.fc2-pivot-setup[hidden]{display:none}.fc2-pivot-setup p{max-width:44ch;margin:0;color:#bbb;font:14px/1.5 Arial,Helvetica,sans-serif}.fc2-pivot-setup button{min-width:120px;min-height:44px;touch-action:manipulation;user-select:none}';doc.head.append(style);}
+ const panel=doc.createElement('div'),message=doc.createElement('p'),button=doc.createElement('button');panel.className='fc2-pivot-setup';panel.hidden=true;panel.setAttribute('role','group');panel.setAttribute('aria-label','FC² pivot setup');message.setAttribute('role','status');button.type='button';button.className='quiet';button.textContent='Set pivot';button.onclick=()=>onSetup(pivotSetupTarget(message.textContent));panel.addEventListener('pointerdown',event=>event.stopPropagation());panel.append(message,button);card.querySelector('.scopeplot').append(panel);
+ return {update(text,{pending=false}={}){panel.hidden=!text;message.textContent=text||'';button.hidden=pending;},panel,button};
+}

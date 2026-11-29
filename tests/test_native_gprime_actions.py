@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import copy
 import unittest
+import tempfile
 
 spec=importlib.util.spec_from_file_location('actions',Path(__file__).parents[1]/'scripts/gprime-actions.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
@@ -43,6 +44,40 @@ class ActionsTest(unittest.TestCase):
         self.assertEqual(len(result['missing']),4);self.assertEqual(self.bindings,{})
         result=self.run_action('next',['p','t','b'])
         self.assertEqual(result['missing'],[]);self.assertEqual(len(self.bindings),4)
+
+    def test_saved_pivot_returns_only_to_its_original_clip_and_tree(self):
+        original=copy.deepcopy(self.info)
+        captured=copy.deepcopy(self.bindings)
+        captured['contrast']['pivot']=.336
+        self.assertEqual(module.recover(original,captured)['contrast']['pivot'],.336)
+        other=copy.deepcopy(original);other['clipId']='b'
+        self.assertNotIn('pivot',module.recover(other,captured)['contrast'])
+        changed=copy.deepcopy(original);changed['nodes'].append({'index':5,'label':'OTHER','enabled':True})
+        self.assertNotIn('pivot',module.recover(changed,captured)['contrast'])
+
+    def test_navigation_away_and_back_retains_captured_pivot(self):
+        original=copy.deepcopy(self.info);self.bindings['contrast']['pivot']=.336
+        def navigate(action):
+            if action=='next':self.info['clipId']='b'
+            else:self.info=copy.deepcopy(original)
+        self.actions.press=navigate
+        self.run_action('next')
+        self.assertNotIn('pivot',self.bindings['contrast'])
+        self.run_action('previous',['p','t','b'])
+        self.assertEqual(self.bindings['contrast']['pivot'],.336)
+
+    def test_pivot_and_assignments_survive_worker_recreation_without_panel_reads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'bindings.json'
+            bindings=copy.deepcopy(self.bindings);bindings['contrast']['pivot']=.336
+            first=module.GPrimeActions(state_path=path);first.remember(self.info,bindings)
+            second=module.GPrimeActions(state_path=path)
+            self.assertEqual(second.restore(self.info),bindings)
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            other=copy.deepcopy(self.info);other['clipId']='other'
+            self.assertEqual(second.restore(other),{})
+            other=copy.deepcopy(self.info);other['nodes'][1]['label']='Changed'
+            self.assertEqual(second.restore(other),{})
 
     def test_apply_prior_recovers_reordered_nodes(self):
         result=self.run_action('apply-two')

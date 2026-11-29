@@ -1,5 +1,5 @@
 export const DEFAULT_LAYOUT=[4,5,6,7];
-export const SCOPE_NAMES=['Waveform','Parade','Histogram','Vectorscope','Vectorscope · Lows','Vectorscope · Mids','Vectorscope · Highs','DoubleD','Histogram · Separate','Vectorscopes · High / Mid / Low','Red histogram','Green histogram','Blue histogram','3D colour cube','Saturation vs luma','Hue histogram','Scopez Quest','Galaxy Synth (experimental)','GPrime','CIE Chromaticity'];
+export const SCOPE_NAMES=['Waveform','Parade','Histogram','Vectorscope','Vectorscope · Lows','Vectorscope · Mids','Vectorscope · Highs','DoubleD','Histogram · Separate','Vectorscopes · High / Mid / Low','Red histogram','Green histogram','Blue histogram','3D colour cube','Saturation vs luma','Hue histogram','Scopez Quest','Galaxy Synth (experimental)','GPrime','CIE Chromaticity','False Colors IRE','FC² · Ratios','False Colors Creative Thermal'];
 export function validLayout(a){return Array.isArray(a)&&a.length===4&&a.every(v=>Number.isInteger(v)&&v>=-1&&v<SCOPE_NAMES.length)&&[16,17,18].every(k=>a.filter(v=>v===k).length<=1);}
 export function assignSlot(layout,slot,scope){if(!validLayout(layout)||!Number.isInteger(slot)||slot<0||slot>3||!Number.isInteger(scope)||scope< -1||scope>=SCOPE_NAMES.length)throw Error('Invalid scope layout');const next=[...layout];if([16,17,18].includes(scope)){const other=next.indexOf(scope);if(other>=0&&other!==slot)next[other]=next[slot];}next[slot]=scope;return next;}
 export const LAYOUT_MODES=['top','bottom','left','right','grid','row','column','single','two'];
@@ -29,7 +29,7 @@ export function arrangeLayout(layout,mode='top',share=40){
 }
 
 // Both histogram views share the same exact count plane; never analyse it twice.
-export function analysisScopes(layout,{gprimeDoubleD=false,gprimeWaveform=false,paradeMode='rgb',paradePq=false,histogramMode='rgb'}={}){return [...new Set(layout.filter(i=>i>=0).flatMap(i=>(i===2||i===8)&&histogramMode==='yrgb'?[2,15]:i===1?(paradeMode==='yrgb'?[paradePq?13:0,1]:paradeMode==='ycbcr'?[paradePq?13:0,12]:[1]):i===19?[11]:i===18?[gprimeDoubleD?7:3,...(gprimeWaveform?[0]:[])]:i===17?[3,9]:i===9?[4,5,6]:[i===16?3:i===14?9:i===15?10:i===13?8:i===8||i>=10?2:i]))].sort((a,b)=>a-b);}
+export function analysisScopes(layout,{gprimeDoubleD=false,gprimeWaveform=false,gprimeEZ=false,paradeMode='rgb',paradePq=false,histogramMode='rgb'}={}){return [...new Set(layout.filter(i=>i>=0).flatMap(i=>(i===2||i===8)&&histogramMode==='yrgb'?[2,15]:i===1?(paradeMode==='yrgb'?[paradePq?13:0,1]:paradeMode==='ycbcr'?[paradePq?13:0,12]:[1]):i>=20?[16]:i===19?[11]:i===18?[gprimeDoubleD?7:3,...(gprimeWaveform?[0]:[]),...(gprimeEZ?[16]:[])]:i===17?[3,9]:i===9?[4,5,6]:[i===16?3:i===14?9:i===15?10:i===13?8:i===8||i>=10?2:i]))].sort((a,b)=>a-b);}
 
 // An active Scopez Quest has no second menu entry, even in alternate settings controls.
 export function scopeChoices(layout,current=-1){return SCOPE_NAMES.map((name,id)=>({name,id})).filter(item=>item.id!==16||!layout.includes(16)||current===16);}

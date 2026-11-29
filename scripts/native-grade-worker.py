@@ -2,6 +2,7 @@
 """Persistent, limited CDL adapter. Receives commands only through the GS host."""
 import json
 import math
+import os
 import sys
 import time
 import uuid
@@ -31,7 +32,7 @@ _gprime_spec.loader.exec_module(_gprime_module)
 gprime_runtime=_gprime_module.GPrime(panel_bridge)
 _actions_spec=importlib.util.spec_from_file_location('gprime_actions',Path(__file__).with_name('gprime-actions.py'))
 _actions_module=importlib.util.module_from_spec(_actions_spec);_actions_spec.loader.exec_module(_actions_module)
-gprime_actions=_actions_module.GPrimeActions()
+gprime_actions=_actions_module.GPrimeActions(state_path=Path(os.environ.get('GS_STATE_DIR', str(Path(__file__).resolve().parents[1]/'docs/reverse-scopes')))/'gprime-bindings.json')
 
 def contrast_result():
     return {"bound":True, "mode":"contrast", "node":binding["node"], "label":binding["label"],
@@ -73,8 +74,11 @@ def current_gprime_bindings(info):
         actual=next((node for node in info['nodes'] if node['index']==index),None)
         if assigned['target']!=target or assigned['count']!=len(info['nodes']) or not actual or actual['label']!=assigned['label']:
             del gprime_bindings[role]
+    for role,assigned in gprime_actions.restore(info).items():
+        gprime_bindings.setdefault(role,assigned)
     return {role:{'node':assigned['node'],'label':assigned['label'],
-                  'enabled':info['nodes'][assigned['node']-1]['enabled']}
+                  'enabled':info['nodes'][assigned['node']-1]['enabled'],
+                  **({'pivot':assigned['pivot']} if 'pivot' in assigned else {})}
             for role,assigned in gprime_bindings.items()}
 
 
@@ -109,9 +113,44 @@ def command(request):
         actual=info['nodes'][index-1]
         if request.get('nodeLabel')!=actual['label'] or request.get('nodeCount')!=len(info['nodes']):
             raise ValueError('The node tree changed. Fetch nodes again before binding.')
-        gprime_bindings[role]={'target':target,'node':index,'label':actual['label'],'count':len(info['nodes'])}
+        pivot=None
+        if role=='contrast' and request.get('assignmentOnly') is not True:
+            if not actual['enabled']:
+                raise ValueError('Enable the Contrast/Ratio node before binding and capturing its Pivot.')
+            if gprime_runtime.session:
+                raise ValueError('Finish the current GPrime gesture before binding Contrast/Ratio.')
+            panel=panel_bridge()
+            captured=panel.prepare_pivot_binding(index)
+            # Capture commits atomically to the fetched clip/tree; no confirmation round trip.
+            _,_,after=current()
+            if any(after.get(key)!=info.get(key) for key in ('projectId','timelineId','clipId','nodes')):
+                raise ValueError('The clip or node tree changed during Pivot capture. Fetch nodes again.')
+            if panel.status()['connection']!=captured['connection']:
+                raise ValueError('Resolve disconnected during Pivot capture. Bind Contrast/Ratio again.')
+            pivot=captured['pivot']
+            if type(pivot) not in (int,float) or not math.isfinite(pivot) or not 0<pivot<1:
+                raise ValueError('Could not capture Contrast/Ratio Pivot. Bind it again.')
+        elif role=='contrast':
+            # Metadata restoration can only reuse a trusted stored capture for this exact binding.
+            previous=gprime_bindings.get(role,{})
+            if all(previous.get(key)==value for key,value in
+                   (('target',target),('node',index),('label',actual['label']),('count',len(info['nodes'])))):
+                pivot=previous.get('pivot')
+        gprime_bindings[role]={'target':target,'node':index,'label':actual['label'],'count':len(info['nodes']),
+                              **({'pivot':pivot} if pivot is not None else {})}
         gprime_actions.remember(info,gprime_bindings)
         return {'role':role,'gprimeBindings':current_gprime_bindings(info)}
+
+    if action == 'gprime-reference':
+        assigned=current_gprime_bindings(info).get('contrast')
+        if not assigned:
+            return {'bound':False}
+        if not assigned['enabled']:
+            raise ValueError('Enable the assigned Contrast/Ratio node to use its FC² reference.')
+        pivot=assigned.get('pivot')
+        if pivot is None or not math.isfinite(pivot) or not 0<pivot<1:
+            raise ValueError('Contrast is bound for grading, but its Pivot has not been saved for FC². Bind Contrast/Ratio again in Settings and confirm the node.')
+        return {'bound':True,'pivot':pivot,'node':assigned['node'],'target':[info[k] for k in ('projectId','timelineId','clipId')]}
 
     if action in ('gprime-ready','gprime-disarm','gprime-begin','gprime-set','gprime-end','gprime-undo','gprime-reset'):
         return gprime_runtime.command(action,request,clip,info,current_gprime_bindings(info))

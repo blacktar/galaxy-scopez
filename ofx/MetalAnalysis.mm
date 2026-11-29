@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include "MetalAnalysis.hpp"
+#include "ExposureImage.hpp"
 #include "MetalAnalysisSource.hpp"
 #include <algorithm>
 #include <mutex>
@@ -35,7 +36,7 @@ AnalysisResult metalAnalyze(const SharedRGB&rgb,int width,int height,const std::
  NSString*primary=d[@"ciePrimaries"]?:@"unset";
  const float matrices[3][9]={{.4123907993f,.3575843394f,.1804807884f,.2126390059f,.7151686788f,.0721923154f,.0193308187f,.1191947798f,.9505321522f},{.4865709486f,.2656676932f,.1982172852f,.2289745641f,.6917385218f,.0792869141f,0,.0451133819f,1.0439443689f},{.6369580483f,.1446169036f,.1688809752f,.2627002120f,.6779980715f,.0593017165f,0,.0280726930f,1.0609850577f}};
  NSUInteger prim=[@[@"bt709",@"p3d65",@"bt2020"] indexOfObject:primary];if(prim==NSNotFound&&![primary isEqual:@"unset"])throw std::runtime_error("Invalid CIE primaries");c.cieReady=prim!=NSNotFound&&c.cieTransfer!=0;if(c.cieReady)std::copy_n(matrices[prim],9,c.cieMatrix);
- NSArray*active=d[@"activeScopes"];if(![active isKindOfClass:[NSArray class]]||active.count>16)throw std::runtime_error("Invalid active scopes");for(id scope in active){int i=[scope intValue];if(i<0||i>15)throw std::runtime_error("Invalid active scope");c.mask|=1u<<(i>=9?i+2:i);}if(num(@"waveColour",0)&& (c.mask&1))c.mask|=512;
+ NSArray*active=d[@"activeScopes"];if(![active isKindOfClass:[NSArray class]]||active.count>17)throw std::runtime_error("Invalid active scopes");for(id scope in active){int i=[scope intValue];if(i<0||i>16)throw std::runtime_error("Invalid active scope");c.mask|=1u<<(i>=9?i+2:i);}if(num(@"waveColour",0)&& (c.mask&1))c.mask|=512;
  NSString*sourceMode=d[@"sourceColourMode"]?:@"off";if(![sourceMode isEqual:@"off"]&&![sourceMode isEqual:@"cbcr"]&&![sourceMode isEqual:@"ycbcr"])throw std::runtime_error("Invalid source colour mode");c.sourceColourGroups=[sourceMode isEqual:@"ycbcr"]?3:[sourceMode isEqual:@"cbcr"]?2:0;if((c.mask&65536)&&!c.sourceColourGroups)throw std::runtime_error("Missing source colour channels");
  uint32_t sizes[]={c.ww*c.levels,3*c.ww*c.levels,3*c.hb,c.vs*c.vs,c.vs*c.vs,c.vs*c.vs,c.vs*c.vs,c.tw*c.th,(c.mask&256)?c.n*c.n*c.n:1,(c.mask&512)?c.ww*c.levels*3:1,1,(c.mask&2048)?c.ns*c.ns:1u,(c.mask&4096)?c.nh:1u,(c.mask&8192)?c.cieSize*c.cieSize:1u,(c.mask&16384)?c.ww*c.levels*2:1u,(c.mask&32768)?c.ww*c.levels:1u,(c.mask&65536)?c.ww*c.levels*c.sourceColourGroups:1u,(c.mask&131072)?c.hb:1u};
  const int planeCount=(c.mask&131072)?18:(c.mask&65536)?17:(c.mask&32768)?16:(c.mask&16384)?15:(c.mask&8192)?14:13;for(int i=0;i<planeCount;i++){c.offsets[i]=UINT32_MAX;if(i!=10&&(c.mask&(1u<<i))){c.offsets[i]=c.stride;if(i!=9&&i!=16)c.stride+=sizes[i];}}
@@ -62,11 +63,23 @@ AnalysisResult metalAnalyze(const SharedRGB&rgb,int width,int height,const std::
  if(num(@"previewRequest",0)>0){if(!std::isfinite(pixelAspect)||pixelAspect<=0)pixelAspect=1;double aspect=width*pixelAspect/height;uint32_t pw=aspect>=1?320:std::max(1u,uint32_t(std::round(320*aspect))),ph=aspect>=1?std::max(1u,uint32_t(std::round(320/aspect))):320;append32(result.body,0);append32(result.body,pw*ph);for(uint32_t y=0;y<ph;y++)for(uint32_t x=0;x<pw;x++){uint32_t sx=std::min(width-1,int((x+.5)*width/pw)),sy=std::min(height-1,int((y+.5)*height/ph)),at=(sy*width+sx)*3,colour=0xff000000;for(int ch=0;ch<3;ch++){float v=rgb.data[at+ch];uint32_t q=std::isfinite(v)?uint32_t(std::floor(std::clamp(double(v),0.,1.)*255+.5)):0;colour|=q<<(8*ch);}append32(result.body,colour);}}
  else{append32(result.body,1);append32(result.body,0);}
 continue;}uint32_t nonzero=0,previous=UINT32_MAX;size_t variable=0;if(c.offsets[i]!=UINT32_MAX)for(uint32_t k=0;k<sizes[i];k++){uint32_t v=out[c.offsets[i]+k];if(v){nonzero++;variable+=varSize(k-previous)+varSize(v);previous=k;}}size_t dense=size_t(sizes[i])*4,sparse=size_t(nonzero)*8;uint32_t mode=variable<std::min(dense,sparse)?2:sparse<dense?1:0;append32(result.body,mode);append32(result.body,mode?nonzero:sizes[i]);if(c.offsets[i]==UINT32_MAX)continue;previous=UINT32_MAX;for(uint32_t k=0;k<sizes[i];k++){uint32_t v=out[c.offsets[i]+k];if(mode&&!v)continue;if(mode==2){appendVar(k-previous);appendVar(v);previous=k;}else{if(mode==1)append32(result.body,k);append32(result.body,v);}}if(i==8)occupied=nonzero;}
+ if(c.mask&262144){
+ NSArray*transfers=@[@"unset",@"linear",@"dwgi",@"gamma22",@"gamma24",@"srgb",@"bt709",@"pq",@"hlg"];
+ NSUInteger transfer=[transfers indexOfObject:d[@"exposureTransfer"]?:@"unset"];if(transfer==NSNotFound)throw std::runtime_error("Invalid exposure transfer");
+ NSArray*primaries=@[@"bt709",@"bt2020",@"dwg"];NSUInteger primary=[primaries indexOfObject:d[@"exposurePrimaries"]?:@"bt709"];if(primary==NSNotFound)throw std::runtime_error("Invalid exposure primaries");
+ if(!std::isfinite(pixelAspect)||pixelAspect<=0)pixelAspect=1;double aspect=width*pixelAspect/height;
+ uint32_t pw=aspect>=1?512:std::max(1u,uint32_t(std::round(512*aspect))),ph=aspect>=1?std::max(1u,uint32_t(std::round(512/aspect))):512;
+ append32(result.body,0);append32(result.body,pw*ph*2);
+ for(uint32_t y=0;y<ph;y++)for(uint32_t x=0;x<pw;x++){
+ uint32_t sx=std::min(width-1,int((x+.5)*width/pw)),sy=std::min(height-1,int((y+.5)*height/ph));float values[2];exposureMetrics(rgb.data+(sy*width+sx)*3,int(transfer),int(primary),bt709,values);
+ for(float value:values){uint32_t bits;std::memcpy(&bits,&value,4);append32(result.body,bits);}
+ }
+ }
  NSMutableArray*stats=[NSMutableArray new],*raw=[NSMutableArray new],*split=[NSMutableArray new];NSArray*names=@[@"R",@"G",@"B",@"Yprime"];
  for(int ch=0;ch<4;ch++){uint32_t at=ch*8;id mn=s[at]!=UINT32_MAX?@(unorder(s[at])):[NSNull null],mx=s[at]!=UINT32_MAX?@(unorder(s[at+1])):[NSNull null];[stats addObject:@{@"name":names[ch],@"min":mn,@"max":mx,@"invalid":@(s[at+3]),@"under":@(s[at+4]),@"over":@(s[at+5]),@"viewportUnder":@(s[at+6]),@"viewportOver":@(s[at+7])}];if(ch<3)[raw addObject:@{@"name":[names[ch] stringByAppendingString:@"code"],@"min":mn,@"max":mx,@"invalid":@(s[at+3])}];}
  NSArray*bands=@[@"low",@"mid",@"high"];uint32_t outside=0;for(int b=0;b<3;b++){[split addObject:@{@"name":bands[b],@"pixels":@(s[32+b*3]),@"plotted":@(s[33+b*3]),@"outside":@(s[34+b*3])}];outside+=s[34+b*3];}
  NSMutableDictionary*twin=[NSMutableDictionary new];for(int p=0;p<2;p++){uint32_t at=41+p*4;twin[p==0?@"upper":@"lower"]=@{@"plotted":@(s[at]),@"outside":@(s[at+1]),@"invalid":@(s[at+2]),@"gamut":@(s[at+3])};}
  NSDictionary*cieStats=@{@"schema":@1,@"ready":@(c.cieReady!=0),@"plotted":@(s[52]),@"undefined":@(s[53]),@"invalid":@(s[54]),@"outside":@(s[55]),@"excluded":c.cieReady?@(pixels-s[52]-s[53]-s[54]-s[55]):@0};
- result.config=request;result.summary=json(@{@"histY":@1,@"sourceColour":@1,@"encodedWave":@1,@"chromaWave":@1,@"cieStats":cieStats,@"hueSettings":@1,@"pqWave":@(c.pqWave!=0),@"stats":stats,@"rawStats":raw,@"splitStats":split,@"twinStats":twin,@"vectorOutside":@(outside),@"cubeStats":@{@"plotted":(c.mask&256)?@(s[49]):@0,@"outside":(c.mask&256)?@(s[50]):@0,@"invalid":(c.mask&256)?@(s[51]):@0,@"occupied":@(occupied)}});if(profile)result.totalMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();return result;
+ result.config=request;result.summary=json(@{@"exposureImage":@1,@"histY":@1,@"sourceColour":@1,@"encodedWave":@1,@"chromaWave":@1,@"cieStats":cieStats,@"hueSettings":@1,@"pqWave":@(c.pqWave!=0),@"stats":stats,@"rawStats":raw,@"splitStats":split,@"twinStats":twin,@"vectorOutside":@(outside),@"cubeStats":@{@"plotted":(c.mask&256)?@(s[49]):@0,@"outside":(c.mask&256)?@(s[50]):@0,@"invalid":(c.mask&256)?@(s[51]):@0,@"occupied":@(occupied)}});if(profile)result.totalMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();return result;
 }}
 }

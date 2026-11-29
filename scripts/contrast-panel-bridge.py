@@ -28,6 +28,8 @@ def feedback_description(payload):
     result.update(customBytes=custom,shape='valid' if end+4+custom==len(payload) else 'invalid-custom')
     params=[struct.unpack_from('<I',payload,offset)[0] for offset in range(9,end,9)]
     result['parameterIds']=[hex(value) for value in params[:128]]
+    result['contextValues']={hex(param):struct.unpack_from('<f',payload,9+i*9+5)[0] for i,param in enumerate(params) if param in (0x1de,0x2bc)}
+    result['customHex']=payload[end+4:end+4+min(custom,1024)].hex()
     result['hasPivot']=0x14 in params
     if 0x14 in params:
         value,=struct.unpack_from('<f',payload,9+params.index(0x14)*9+5)
@@ -39,6 +41,7 @@ class PivotFeedback:
     """Readback gate, not a node identity or navigation implementation."""
     def __init__(self):
         self.pivot = None
+        self.expected_pivot = PIVOT_TARGET
         self.values = {}
         self.pending = False
         self.acknowledged = False
@@ -73,14 +76,14 @@ class PivotFeedback:
                 pivot,=struct.unpack_from('<f',payload,offset+5)
                 self.pivot=pivot if math.isfinite(pivot) else None
                 found=True
-                if self.pivot is None or abs(self.pivot-PIVOT_TARGET)>PIVOT_TOLERANCE:
+                if self.pivot is None or abs(self.pivot-self.expected_pivot)>PIVOT_TOLERANCE:
                     self.verified=False
         if self.pending and self.acknowledged and size>=90 and not found:
             self.missing_primaries = True
         if self.pending and self.acknowledged and size>=90 and found:
             self.pending=False
             self.values=snapshot
-            self.verified=self.pivot is not None and abs(self.pivot-PIVOT_TARGET)<=PIVOT_TOLERANCE
+            self.verified=self.pivot is not None and abs(self.pivot-self.expected_pivot)<=PIVOT_TOLERANCE
             return True
         return False
 
@@ -213,7 +216,7 @@ class ContrastPanelBridge:
             finally:
                 self._disconnect()
 
-    def refresh_pivot(self):
+    def refresh_pivot(self, timeout=1.5):
         """Fresh readback, with one native Primaries-context recovery; no grade replay."""
         with self.feedback_ready:
             if not self.status()['ready']:raise ValueError('Waiting for Resolve panel connection.')
@@ -227,7 +230,7 @@ class ContrastPanelBridge:
                     self._send(wire.packet(3,0x2282,b'\x01\x00'), 'recover-primary-feedback')
                 self.feedback.request()
                 self._send(wire.packet(0x400,0,struct.pack('<II',1,1)), 'user-pivot-readback')
-                deadline=time.monotonic()+1.5
+                deadline=time.monotonic()+timeout
                 while self.feedback.pending:
                     if connection!=self.generation or not self.protocol.connected:
                         raise ValueError('Panel connection changed during Pivot verification.')
@@ -243,8 +246,14 @@ class ContrastPanelBridge:
 
     def verify_pivot(self):
         pivot=self.refresh_pivot()
-        if pivot is None or abs(pivot-PIVOT_TARGET)>PIVOT_TOLERANCE:
-            raise ValueError(f'Active Pivot is {pivot}; expected 0.336. Select RAT/CONT manually. No Contrast adjustment sent.')
+        target=getattr(self,'expected_pivot',PIVOT_TARGET)
+        if pivot is None or not math.isfinite(pivot) or not 0<pivot<1:
+            raise ValueError('Native Pivot is unavailable or outside 0–1. No Contrast adjustment sent.')
+        if target is not None and abs(pivot-target)>PIVOT_TOLERANCE:
+            raise ValueError(f'Active Pivot changed from {target} to {pivot}. No Contrast adjustment sent.')
+        self.expected_pivot=pivot
+        self.feedback.expected_pivot=pivot
+        self.feedback.verified=True
         return {'pivot':pivot,'pivotVerified':True,'nodeIdentityVerified':False}
 
     def select_number(self, index):
@@ -264,10 +273,35 @@ class ContrastPanelBridge:
     def select_bound_node(self, index):
         """Contrast only: direct numeric selection, then fresh Pivot gate."""
         connection=self.select_number(index)
+        self.expected_pivot=None
         verified=self.verify_pivot()
         if self.status()['connection']!=connection:
             raise ValueError('Panel connection changed during selection. No Contrast adjustment sent.')
         return verified | {'requestedNode':index,'selectionMethod':'direct-number'}
+
+    def clip_pivot(self):
+        """Fresh Pivot plus the observed clip/timeline graph flag; never cached."""
+        pivot=self.refresh_pivot(timeout=.6)
+        graph=self.feedback.values.get(0x1de)
+        clip_mode=self.feedback.values.get(0x2bc)
+        if graph==1:
+            raise ValueError('Resolve is showing Timeline nodes. Switch the node editor to Clip, then bind Contrast/Ratio again.')
+        if graph!=0 or clip_mode!=4:
+            raise ValueError('Cannot verify Resolve’s clip-level node graph. Switch to Clip and bind Contrast/Ratio again.')
+        if pivot is None or not math.isfinite(pivot) or not 0<pivot<1:
+            raise ValueError('Could not capture Contrast/Ratio Pivot. Check the node and bind it again.')
+        return pivot
+
+    def prepare_pivot_binding(self,index):
+        deadline=time.monotonic()+.8
+        while not self.status()['ready'] and time.monotonic()<deadline:
+            time.sleep(.02)
+        self.clip_pivot()  # Reject Timeline/unknown before sending numeric selection.
+        connection=self.select_number(index)
+        pivot=self.clip_pivot()
+        if self.status()['connection']!=connection:
+            raise ValueError('Resolve disconnected during Pivot capture. Bind Contrast/Ratio again.')
+        return {'pivot':pivot,'connection':connection}
 
     def primary_readback(self):
         self.refresh_pivot()

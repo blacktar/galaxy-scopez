@@ -4,6 +4,8 @@ import io
 import runpy
 import sys
 import types
+import tempfile
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -32,6 +34,8 @@ class Node:
 
 class NativeGradeAuditionTests(unittest.TestCase):
     def setUp(self):
+        self.state_dir=tempfile.TemporaryDirectory();self.addCleanup(self.state_dir.cleanup)
+        state=patch.dict(os.environ,{"GS_STATE_DIR":self.state_dir.name});state.start();self.addCleanup(state.stop)
         self.node = Node()
         timeline = types.SimpleNamespace(GetUniqueId=lambda:"timeline", GetCurrentVideoItem=lambda:self.node)
         project = types.SimpleNamespace(GetUniqueId=lambda:"project", GetName=lambda:"Audition",
@@ -44,6 +48,61 @@ class NativeGradeAuditionTests(unittest.TestCase):
             self.worker = runpy.run_path(str(source))
         self.command = self.worker["command"]
         self.command({"action":"bind","target":["project","timeline","clip-a"],"node":1})
+
+    def test_exposure_reference_is_captured_at_bind_and_later_reads_never_select(self):
+        self.assertEqual(self.command({'action':'gprime-reference'}),{'bound':False})
+        selected=[]
+        panel=types.SimpleNamespace(prepare_pivot_binding=lambda node:(selected.append(node) or {'pivot':.435,'connection':1}),
+                                    clip_pivot=lambda:.435,status=lambda:{'connection':1})
+        request={'action':'gprime-bind','target':['project','timeline','clip-a'],'role':'contrast','node':1,'nodeLabel':'GScopez Primary','nodeCount':1}
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:panel}):
+            result=self.command(request)
+            self.assertNotIn('confirmPivotNode',result)
+            self.assertEqual(result['gprimeBindings']['contrast']['pivot'],.435)
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:self.fail('FC² must not read native panel')}):
+            for _ in range(3):
+                result=self.command({'action':'gprime-reference'})
+                self.assertEqual(result['pivot'],.435)
+        self.assertEqual(selected,[1]);self.assertEqual(self.node.writes,0)
+
+    def test_failed_timeline_capture_does_not_bind_or_save_a_reference(self):
+        def reject(node):raise ValueError('Resolve is showing Timeline nodes.')
+        panel=types.SimpleNamespace(prepare_pivot_binding=reject)
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:panel}):
+            with self.assertRaisesRegex(ValueError,'Timeline'):
+                self.command({'action':'gprime-bind','target':['project','timeline','clip-a'],'role':'contrast','node':1,'nodeLabel':'GScopez Primary','nodeCount':1})
+        self.assertEqual(self.command({'action':'gprime-reference'}),{'bound':False})
+        self.assertEqual(self.node.writes,0)
+
+    def test_existing_binding_without_capture_blocks_ez_instead_of_falling_back(self):
+        self.command.__globals__['gprime_bindings']['contrast']={'target':['project','timeline','clip-a'],'node':1,'label':'GScopez Primary','count':1}
+        with self.assertRaisesRegex(ValueError,'Pivot has not been saved'):
+            self.command({'action':'gprime-reference'})
+
+    def test_assignment_restore_never_captures_or_trusts_a_supplied_pivot(self):
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:self.fail('Metadata restore must not send panel commands')}):
+            self.command({'action':'gprime-bind','target':['project','timeline','clip-a'],'role':'contrast','node':1,'nodeLabel':'GScopez Primary','nodeCount':1,'assignmentOnly':True,'pivot':.435})
+        with self.assertRaisesRegex(ValueError,'Pivot has not been saved'):
+            self.command({'action':'gprime-reference'})
+
+    def test_restore_keeps_stored_pivot_and_ignores_client_pivot(self):
+        request={'action':'gprime-bind','target':['project','timeline','clip-a'],'role':'contrast','node':1,'nodeLabel':'GScopez Primary','nodeCount':1}
+        panel=types.SimpleNamespace(prepare_pivot_binding=lambda node:{'pivot':.336,'connection':1},status=lambda:{'connection':1})
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:panel}):self.command(request)
+        self.command.__globals__['gprime_bindings'].clear()
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:self.fail('Saved reference must not select a node')}):
+            self.command(dict(request,assignmentOnly=True,pivot=.435))
+            self.assertEqual(self.command({'action':'gprime-reference'})['pivot'],.336)
+
+    def test_clip_change_during_capture_does_not_commit_binding(self):
+        def capture(node):
+            self.node.identity='other'
+            return {'pivot':.336,'connection':1}
+        panel=types.SimpleNamespace(prepare_pivot_binding=capture,status=lambda:{'connection':1})
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:panel}):
+            with self.assertRaisesRegex(ValueError,'changed during Pivot capture'):
+                self.assign_gprime('contrast')
+        self.assertEqual(self.command({'action':'gprime-reference'}),{'bound':False})
 
     def bind_exposure(self, confirmed=True):
         self.command({"action":"release"})
@@ -270,7 +329,9 @@ class NativeGradeAuditionTests(unittest.TestCase):
     def test_gprime_rejects_stale_fetch_and_invalidates_clip_changes(self):
         for values in ({'target':['project','timeline','other']},{'nodeLabel':'Different'},{'nodeCount':2},{'node':True},{'role':'unknown'}):
             with self.assertRaises(ValueError):self.assign_gprime('contrast',**values) if 'role' not in values else self.assign_gprime(**values)
-        self.assign_gprime('contrast')
+        panel=types.SimpleNamespace(prepare_pivot_binding=lambda node:{'pivot':.336,'connection':1},clip_pivot=lambda:.336,status=lambda:{'connection':1})
+        with patch.dict(self.command.__globals__,{'panel_bridge':lambda:panel}):
+            self.assign_gprime('contrast')
         self.node.identity='other'
         self.assertEqual(self.command({'action':'inspect'})['gprimeBindings'],{})
         self.assertEqual(self.node.writes,0)

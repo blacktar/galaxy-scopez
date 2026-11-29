@@ -77,7 +77,7 @@ export function gradeAudition(root) {
         }
         res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({ok:true}));return;
       }
-      if(!['inspect','bind','read','set','restore','release','contrast-select','contrast-confirm','contrast-begin','contrast-end','contrast-nav','hsv-begin','hsv-end','gprime-bind','gprime-ready','gprime-disarm','gprime-begin','gprime-set','gprime-end','gprime-undo','gprime-reset','gprime-action'].includes(request.action))throw Error('Unsupported action');
+      if(!['inspect','bind','read','set','restore','release','contrast-select','contrast-confirm','contrast-begin','contrast-end','contrast-nav','hsv-begin','hsv-end','gprime-reference','gprime-bind','gprime-ready','gprime-disarm','gprime-begin','gprime-set','gprime-end','gprime-undo','gprime-reset','gprime-action'].includes(request.action))throw Error('Unsupported action');
       const response=await enqueue(request);
       res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(response));
     }catch(error){

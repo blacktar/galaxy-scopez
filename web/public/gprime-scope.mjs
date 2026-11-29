@@ -1,3 +1,5 @@
+import {drawExposure} from './exposure-view.mjs';
+import {exposureReferenceLabel,exposureLegend} from './exposure-model.mjs';
 import {bindHoldReset} from './hold-reset.mjs';
 import {mountWaveformBackdrop} from './gprime-waveform.mjs';
 import {bindBalanceGestures} from './gprime-balance.mjs';
@@ -11,22 +13,27 @@ export async function gprimeCall(action,extra={}){
  let token;try{token=sessionStorage.getItem(SESSION_KEY);}catch{}
  const response=await fetch('/api/grade-audition',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...extra})});
  if(response.status===404)throw Error('Start the Galaxy Scopez grading host to connect GPrime.');
- const data=await response.json();if(!data.ok)throw Error(data.error||'GPrime is unavailable.');
+ const data=await response.json();if(!data.ok)throw Error((data.error||'GPrime is unavailable.').replace(/\bEZ\b/g,'FC²'));
  if(data.token)try{sessionStorage.setItem(SESSION_KEY,data.token);}catch{}
  return data.result;
  };
  return action==='client-diagnostics'?send():enqueueGradingRequest(send);
 }
-export function mountGPrimeScope({card,openSettings,captureBackground,onBalanceViewChange=()=>{},onInteract=()=>{}}){
+export function mountGPrimeScope({card,openSettings,captureBackground,readExposurePivot,openExposureSettings,onBalanceViewChange=()=>{},onInteract=()=>{}}){
  card.addEventListener('pointerdown',event=>{if(event.target.closest?.('.gp-surface,.gp-shortcuts,.gp-hero'))onInteract();},{capture:true,passive:true});
  card.addEventListener('keydown',event=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter'].includes(event.key)&&event.target.closest?.('.gp-surface,.gp-shortcuts,.gp-hero'))onInteract();},{capture:true});
  card.classList.add('gprime-scope');card.querySelector('.unit').textContent='';
  card.querySelector('.ticks').hidden=true;card.querySelector('.xaxis').hidden=true;
  const plot=card.querySelector('.scopeplot');plot.classList.add('gp-live-plot');plot.setAttribute('aria-label','Live vectorscope · drag to adjust Balance');plot.style.touchAction='none';
+ let ezWarning='',ezOn=false,ezReading=false;
+ const ezCanvas=document.createElement('canvas');ezCanvas.className='gp-ez-background';ezCanvas.hidden=true;ezCanvas.setAttribute('aria-hidden','true');card.prepend(ezCanvas);
  const waveform=mountWaveformBackdrop(card);let waveformOn=false;try{waveformOn=localStorage.getItem('gprime-waveform')==='true';}catch{}
  const surface=document.createElement('div');surface.className='gp-surface';
  const bar=document.createElement('div');bar.className='gp-top';bar.innerHTML='<button type="button" data-setup>Node assignments</button><span role="status">Assign nodes in Settings to enable their controls.</span>';
+ const ezLegend=document.createElement('div');ezLegend.className='gp-ez-legend';ezLegend.hidden=true;
+ const ezLabel=document.createElement('span');ezLabel.className='gp-ez-reference';ezLabel.hidden=true;bar.append(ezLabel);
  const style=document.createElement('style');style.textContent=`
+ .gprime-scope>.gp-ez-background{position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none;opacity:.25}.gprime-scope>.gp-ez-background[hidden]{display:none}.gprime-scope .gp-ez-legend{display:flex;gap:3px;justify-content:center;padding:3px 12px;flex:none}.gprime-scope .gp-ez-legend[hidden]{display:none}.gp-ez-legend span{display:grid;gap:2px;text-align:center;font-size:9px;color:#aaa;flex:1;max-width:52px}.gp-ez-legend i{display:block;height:7px}.gprime-scope .gp-ez-reference{flex:0 0 auto;padding:4px 12px;text-align:center;color:#aaa;font-size:12px}.gprime-scope .gp-ez-reference[hidden]{display:none}.gprime-scope .gp-top{flex-wrap:wrap}.gprime-scope .gp-sensitivity .gp-ez-toggle{position:absolute;right:0;top:168px;color:#777!important;font-size:14px}.gprime-scope .gp-sensitivity .gp-ez-toggle[aria-pressed=true]{border-color:#aaa!important;background:#222!important;color:#ddd!important}
  .gprime-scope .ticks{display:none!important}.gprime-scope .gp-unbound canvas{visibility:hidden!important}.gprime-scope .gp-live-plot>span[hidden]{display:none!important}
  #scopes.gprime-only{min-height:0}#scopes.gprime-only .gp-surface{flex:1 1 0;height:auto}.gprime-scope{min-width:0;overflow:auto!important}.gprime-scope>.scopeplot,.gprime-scope>.xaxis{display:none}
  .gprime-scope .gp-top{display:flex;gap:8px;align-items:center;padding:4px 12px;flex-wrap:wrap}.gprime-scope .gp-top button{min-height:36px}.gprime-scope [role=status]{font-size:11px;overflow-wrap:anywhere}
@@ -98,7 +105,7 @@ export function mountGPrimeScope({card,openSettings,captureBackground,onBalanceV
  for(const type of ['gesturestart','gesturechange','gestureend'])surface.addEventListener(type,event=>event.preventDefault(),{passive:false});
  const status=bar.querySelector('[role=status]');
  status.className='gp-connection-status';status.style.cssText='font-size:12px;text-align:center;padding:6px 12px;overflow-wrap:anywhere;color:#aaa';
- bar.before(status);
+ bar.before(status);bar.before(ezLabel);bar.before(ezLegend);
  function showError(error){status.dataset.error='true';status.textContent=error.message;}
  status.hidden=true;
  const assignmentPrompt=document.createElement('div');assignmentPrompt.className='gp-assignment-prompt';assignmentPrompt.textContent='Assign the four GPrime nodes for this clip in settings first.';bar.before(assignmentPrompt);
@@ -181,6 +188,9 @@ export function mountGPrimeScope({card,openSettings,captureBackground,onBalanceV
  for(const role of ['exposure','contrast','balance'])addUndo(controls.get(role).pad.parentElement.querySelector('.gp-sensitivity'),role);
  [...satWrap.querySelectorAll('[data-pair]>div')].forEach((wrap,index)=>addUndo(wrap.lastElementChild,'saturation',index?'gain':'gamma'));
  const waveSwitch=document.createElement('button');waveSwitch.type='button';waveSwitch.className='gp-waveform-toggle';waveSwitch.title='Waveform background';waveSwitch.setAttribute('aria-label','Waveform background');waveSwitch.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 5V27H30M5 23L9 17L13 20L17 9L21 14L25 6L29 10"/></svg>';
+ const ezSwitch=document.createElement('button');ezSwitch.type='button';ezSwitch.className='gp-ez-toggle';ezSwitch.textContent='FC²';ezSwitch.title='Live FC² Ratios background';ezSwitch.setAttribute('aria-pressed','false');
+ ezSwitch.onclick=async()=>{if(ezReading)return;if(ezOn){ezOn=false;ezCanvas.hidden=ezLabel.hidden=ezLegend.hidden=true;ezSwitch.setAttribute('aria-pressed','false');onBalanceViewChange();void updateBackground();return;}ezOn=true;ezCanvas.hidden=ezLabel.hidden=ezLegend.hidden=false;background.hidden=true;ezSwitch.setAttribute('aria-pressed','true');ezLabel.textContent='Loading FC² reference…';ezReading=true;onInteract();try{await readExposurePivot();onBalanceViewChange();}catch(error){ezWarning=error.message;ezLabel.textContent=error.message;}finally{ezReading=false;}};
+ controls.get('exposure').pad.parentElement.querySelector('.gp-sensitivity').append(ezSwitch);
  const applyWaveform=()=>{waveSwitch.setAttribute('aria-pressed',String(waveformOn));waveform.show(waveformOn);};
  waveSwitch.onclick=()=>{waveformOn=!waveformOn;applyWaveform();try{localStorage.setItem('gprime-waveform',String(waveformOn));}catch{}onBalanceViewChange();};
  controls.get('exposure').pad.parentElement.querySelector('.gp-sensitivity').append(waveSwitch);applyWaveform();
@@ -219,7 +229,7 @@ export function mountGPrimeScope({card,openSettings,captureBackground,onBalanceV
  function clearBackground(){background.hidden=true;background.removeAttribute('src');card.classList.remove('gp-has-background');capturedClip=null;backgroundEpoch++;}
  toggle.onchange=()=>{backgroundEnabled=toggle.checked;try{localStorage.setItem('gprime-background',backgroundEnabled?'on':'off');}catch{}clearBackground();if(backgroundEnabled)void updateBackground();};
  async function updateBackground(){
-  if(!visible||document.visibilityState!=='visible'||!backgroundEnabled||backgroundBusy||activeRole||preparing)return;
+  if(ezOn||!visible||document.visibilityState!=='visible'||!backgroundEnabled||backgroundBusy||activeRole||preparing)return;
   backgroundBusy=true;const epoch=backgroundEpoch;
   try{const info=await gprimeCall('inspect');const clip=JSON.stringify([info.projectId,info.timelineId,info.clipId]);if(clip===capturedClip)return;
    background.hidden=true;card.classList.remove('gp-has-background');
@@ -257,5 +267,5 @@ export function mountGPrimeScope({card,openSettings,captureBackground,onBalanceV
   async end(){const current=gamepadGesture;if(!current)return;gamepadGesture=null;try{if(current.role==='scrub'){await gprimeCall('gprime-action',{operation:'scrub-end',target:current.target,gesture:current.token});clearBackground();void updateBackground();}else await gprimeCall('gprime-end',{role:current.role,gesture:current.token});}finally{activeRole=null;enabled();}},
   async action(id,last={role:'exposure',control:'exposure'}){if((!visible&&!controllerEnabled)||activeRole||preparing||backgroundBusy)throw Error('Finish the current adjustment first.');if(id==='balanceView'){balanceSwitch.onclick();return;}const operation={previous:'previous',next:'next',apply1:'apply-one',apply2:'apply-two',fullscreen:'fullscreen'}[id];if(operation){await shortcuts.querySelector(`[data-operation="${operation}"]`).onclick();return;}if(!['undo','reset'].includes(id))return;if(!ready)throw Error('Connect GPrime first.');activeRole=last.role;enabled();try{const result=await gprimeCall('gprime-'+id,last);report(result);if(result.positions)sat.set(result.positions);sat.readback(result);status.textContent=id==='undo'?'Last adjustment undone.':'Control reset.';}finally{activeRole=null;enabled();}}
  };
- return {controllerResult(action,result){if(result&&['gprime-set','gprime-end','gprime-undo','gprime-reset'].includes(action)){report(result);if(result.positions)sat.set(result.positions);sat.readback(result);}if(action==='gprime-action'&&result?.bindings)void refreshBindings();},gamepad,waveformEnabled:()=>waveformOn,paintWaveform:data=>{if(visible)waveform.paint(data);},isDoubleD:()=>balanceMode==='doubled',clearTrace(){hasTrace=false;enabled();},traceReport(trace){if(!hasTrace){hasTrace=true;enabled();}if(!visible||performance.now()-traceReportAt<2000)return;traceReportAt=performance.now();void gprimeCall('client-diagnostics',{diagnostic:{client:'gprime-trace-controls',mode:'gprime-trace',status:JSON.stringify({...trace,layout:{viewport:window.visualViewport?.height??innerHeight,cardBottom:Math.round(card.getBoundingClientRect().bottom),valuesBottom:Math.round(readouts.getBoundingClientRect().bottom),shortcutsTop:Math.round(shortcuts.getBoundingClientRect().top),scrubBottom:Math.round(card.querySelector('.gp-hero').getBoundingClientRect().bottom)}}),bound:!!bindings.balance?.enabled,visibility:document.visibilityState,width:innerWidth,height:innerHeight}}).catch(()=>{});},setVisible(value){status.hidden=!value;if(value===visible)return;visible=value;if(value){void refreshBindings();backgroundTimer=setInterval(()=>void updateBackground(),3000);}else{hero.cancel();clearInterval(backgroundTimer);clearBackground();if(!controllerEnabled)clearTimeout(retry);if(!activeRole&&!controllerEnabled){ready=false;enabled();}}}};
+ return {controllerResult(action,result){if(result&&['gprime-set','gprime-end','gprime-undo','gprime-reset'].includes(action)){report(result);if(result.positions)sat.set(result.positions);sat.readback(result);}if(action==='gprime-action'&&result?.bindings)void refreshBindings();},gamepad,ezEnabled:()=>ezOn,setEZReference(value){ezWarning='';if(ezOn)ezLabel.textContent='Middle gray = '+value+' (Pivot)';},ezError(message){ezWarning=message;if(ezOn)ezLabel.textContent=message;},waveformEnabled:()=>waveformOn,paintWaveform:data=>{if(visible){waveform.paint(data);if(ezOn){const rect=card.getBoundingClientRect(),width=Math.min(1600,Math.max(1,Math.round(rect.width))),height=Math.min(1600,Math.max(1,Math.round(rect.height)));if(ezCanvas.width!==width)ezCanvas.width=width;if(ezCanvas.height!==height)ezCanvas.height=height;drawExposure(ezCanvas,data,'ez',{legend:false,fit:'cover',error:ezWarning});ezLabel.textContent=ezWarning||exposureReferenceLabel(data.config);if(!ezLegend.children.length){for(const row of exposureLegend('ez',data.config).reverse()){const swatch=document.createElement('span'),chip=document.createElement('i'),label=document.createElement('b');chip.style.backgroundColor='rgb('+row.color.join(',')+')';label.textContent=row.label.replace(' · middle gray','').replace(' stops','');swatch.title=row.label;swatch.append(chip,label);ezLegend.append(swatch);}}}}},isDoubleD:()=>balanceMode==='doubled',clearTrace(){hasTrace=false;enabled();},traceReport(trace){if(!hasTrace){hasTrace=true;enabled();}if(!visible||performance.now()-traceReportAt<2000)return;traceReportAt=performance.now();void gprimeCall('client-diagnostics',{diagnostic:{client:'gprime-trace-controls',mode:'gprime-trace',status:JSON.stringify({...trace,layout:{viewport:window.visualViewport?.height??innerHeight,cardBottom:Math.round(card.getBoundingClientRect().bottom),valuesBottom:Math.round(readouts.getBoundingClientRect().bottom),shortcutsTop:Math.round(shortcuts.getBoundingClientRect().top),scrubBottom:Math.round(card.querySelector('.gp-hero').getBoundingClientRect().bottom)}}),bound:!!bindings.balance?.enabled,visibility:document.visibilityState,width:innerWidth,height:innerHeight}}).catch(()=>{});},setVisible(value){status.hidden=!value;if(value===visible)return;visible=value;if(value){void refreshBindings();backgroundTimer=setInterval(()=>void updateBackground(),3000);}else{hero.cancel();clearInterval(backgroundTimer);clearBackground();if(!controllerEnabled)clearTimeout(retry);if(!activeRole&&!controllerEnabled){ready=false;enabled();}}}};
 }
