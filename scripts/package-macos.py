@@ -52,12 +52,15 @@ if not a.resume:
  # GPrime uses a private Python runtime; never depend on Xcode or system Python.
  if not (a.python_runtime/'python3').is_file():raise SystemExit('Prepare the private Python runtime first; see scripts/prepare-python-runtime.py')
  shutil.copytree(a.python_runtime/'Python.framework',resources/'runtime/Python.framework',symlinks=True)
+ # Trim aliases to optional executables omitted from the private runtime.
+ for alias in (resources/'runtime/Python.framework').rglob('*'):
+  if alias.is_symlink() and not alias.exists():alias.unlink()
  (resources/'runtime/python3').symlink_to('Python.framework/Versions/3.14/bin/python3.14')
  # Ship production host modules, browser assets and pinned dependencies, not tests/tooling.
  for f in (root/'web').glob('*.mjs'):
   if not f.name.endswith('.test.mjs'):shutil.copy2(f,host/'web'/f.name)
  for f in ['package.json','VERSION']:shutil.copy2(root/'web'/f,host/'web'/f)
- shutil.copytree(root/'web/public',host/'web/public',ignore=shutil.ignore_patterns('guide','guide.html','vector-detail-bench.html','vector-detail-bench.mjs','vector-detail-data'))
+ shutil.copytree(root/'web/public',host/'web/public',ignore=shutil.ignore_patterns('guide','guide.html','layout-audition','vector-detail-bench.html','vector-detail-bench.mjs','vector-detail-data'))
  (host/'scripts').mkdir()
  for name in ['native-grade-worker.py','gprime-grading.py','gprime-actions.py','contrast-panel-bridge.py','native-contrast-panel-test.py','grading-session.mjs']:
   shutil.copy2(root/'scripts'/name,host/'scripts'/name)

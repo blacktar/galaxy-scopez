@@ -220,3 +220,5 @@ Development 0.6.12 keeps the captured Pivot with its Contrast binding in a bound
 Development 0.6.13 removes trace Settings from the three false-color image scopes. FC² uses Set Pivot in the title bar to open its bound Contrast or standalone reference settings; FC IRE and Creative Thermal retain Input for signal encoding. Static viewer refresh only.
 
 Development 0.6.16 protects native socket replies against disconnected clients (SO_NOSIGPIPE), bounds fullscreen feedback to one short read, and rejects expired queued requests before Resolve work. The primary GS grading host monitors the helper’s private endpoint and relaunches an unexpectedly exited app in background/adopt-host mode, at most three times per minute. Intentional Quit removes the endpoint and stops GS; no shortcut is replayed. Adopted helpers can stop the existing managed host normally.
+
+Scope layouts support up to 16 positions in a flexible 4×4 grid. On Scopes, use Add Scope, = to equalize, and ↶ to undo layout changes. Hold a title-bar grip to swap scopes, a border/intersection to resize, or × for one second to close. Each scope retains its normal local controls.

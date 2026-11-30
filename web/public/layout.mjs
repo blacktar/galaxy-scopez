@@ -1,13 +1,15 @@
+import {balancedGeometry,geometryTracks} from './flexible-layout.mjs';
 export const DEFAULT_LAYOUT=[4,5,6,7];
 export const SCOPE_NAMES=['Waveform','Parade','Histogram','Vectorscope','Vectorscope · Lows','Vectorscope · Mids','Vectorscope · Highs','DoubleD','Histogram · Separate','Vectorscopes · High / Mid / Low','Red histogram','Green histogram','Blue histogram','3D colour cube','Saturation vs luma','Hue histogram','Scopez Quest','Galaxy Synth (experimental)','GPrime','CIE Chromaticity','False Colors IRE','FC² · Ratios','False Colors Creative Thermal'];
-export function validLayout(a){return Array.isArray(a)&&a.length===4&&a.every(v=>Number.isInteger(v)&&v>=-1&&v<SCOPE_NAMES.length)&&[16,17,18].every(k=>a.filter(v=>v===k).length<=1);}
-export function assignSlot(layout,slot,scope){if(!validLayout(layout)||!Number.isInteger(slot)||slot<0||slot>3||!Number.isInteger(scope)||scope< -1||scope>=SCOPE_NAMES.length)throw Error('Invalid scope layout');const next=[...layout];if([16,17,18].includes(scope)){const other=next.indexOf(scope);if(other>=0&&other!==slot)next[other]=next[slot];}next[slot]=scope;return next;}
-export const LAYOUT_MODES=['top','bottom','left','right','grid','row','column','single','two'];
+export function validLayout(a){return Array.isArray(a)&&a.length>=4&&a.length<=16&&a.every(v=>Number.isInteger(v)&&v>=-1&&v<SCOPE_NAMES.length)&&[16,17,18].every(k=>a.filter(v=>v===k).length<=1);}
+export function assignSlot(layout,slot,scope){if(!validLayout(layout)||!Number.isInteger(slot)||slot<0||slot>=layout.length||!Number.isInteger(scope)||scope< -1||scope>=SCOPE_NAMES.length)throw Error('Invalid scope layout');const next=[...layout];if([16,17,18].includes(scope)){const other=next.indexOf(scope);if(other>=0&&other!==slot)next[other]=next[slot];}next[slot]=scope;return next;}
+export const LAYOUT_MODES=['top','bottom','left','right','grid','row','column','single','two','flex'];
 export function singleLayout(layout){const scope=layout.includes(16)?16:layout[3]>=0?layout[3]:layout.find(v=>v>=0)??-1;return [-1,-1,-1,scope];}
 export function twoLayout(layout){if(layout[1]<0&&layout[2]<0)return [...layout];const main=layout[3]>=0?layout[3]:layout.includes(16)?16:layout.find(v=>v>=0)??-1;const mainSlot=layout[3]>=0?3:layout.includes(16)?layout.indexOf(16):layout.findIndex(v=>v>=0);const left=layout.includes(16)&&main!==16?16:layout.find((v,i)=>v>=0&&i!==mainSlot)??-1;return [left,-1,-1,main];}
 // Return only occupied tracks. Slots 0–2 form a group; slot 3 is the main panel.
 export function arrangeLayout(layout,mode='top',share=40){
  if(!validLayout(layout)||!LAYOUT_MODES.includes(mode)||!Number.isFinite(share)||share<20||share>80)throw Error('Invalid scope arrangement');
+ if(mode==='flex'||layout.length>4)return geometryTracks(balancedGeometry(layout));
  if(mode==='single')layout=singleLayout(layout);
  if(mode==='two')layout=twoLayout(layout);
  const active=layout.map((v,slot)=>({v,slot})).filter(x=>x.v>=0),group=active.filter(x=>x.slot<3),main=active.find(x=>x.slot===3),positions={};
