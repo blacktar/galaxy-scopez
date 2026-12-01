@@ -59,3 +59,27 @@ body.gprime-page #scopes>.scope[data-scope="18"]{grid-column:1!important;grid-ro
 
 html.scope-awaiting-frame .scopeplot canvas{visibility:hidden!important}
 html.scope-awaiting-frame .scopeplot::after{content:'Updating…';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:13px;color:#aaa;pointer-events:none;z-index:10}
+
+/* Give touch sliders a full finger-sized target without thickening the rail. */
+@media (any-pointer:coarse){
+ body.scopes-page #fullscreencontrols input[type="range"],
+ body.scopes-page .scope-settings-popup input[type="range"]{
+  -webkit-appearance:none;appearance:none;height:44px;min-height:44px;
+  padding:0;border:0;background:transparent;touch-action:none;
+ }
+ body.scopes-page #fullscreencontrols input[type="range"]::-webkit-slider-runnable-track,
+ body.scopes-page .scope-settings-popup input[type="range"]::-webkit-slider-runnable-track{height:4px;background:#555;border-radius:2px}
+ body.scopes-page #fullscreencontrols input[type="range"]::-webkit-slider-thumb,
+ body.scopes-page .scope-settings-popup input[type="range"]::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;box-sizing:border-box;width:44px;height:44px;
+  margin-top:-20px;border:8px solid transparent;border-radius:50%;
+  background:#ddd;background-clip:padding-box;
+ }
+ body.scopes-page #fullscreencontrols input[type="range"]::-moz-range-track,
+ body.scopes-page .scope-settings-popup input[type="range"]::-moz-range-track{height:4px;background:#555;border-radius:2px}
+ body.scopes-page #fullscreencontrols input[type="range"]::-moz-range-thumb,
+ body.scopes-page .scope-settings-popup input[type="range"]::-moz-range-thumb{
+  box-sizing:border-box;width:44px;height:44px;border:8px solid transparent;
+  border-radius:50%;background:#ddd;background-clip:padding-box;
+ }
+}

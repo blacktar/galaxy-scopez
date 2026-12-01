@@ -27,7 +27,7 @@ Later keeps it available under GS → Enable Resolve controls… .
 
 ## Install and start
 
-This release includes **GTap 1.2.37** and **viewer 0.6.18**.
+This release includes **GTap 1.2.37** and **viewer 0.6.21**.
 The supplied universal GTap binary requires **macOS 27 or later** (Apple silicon
 or Intel). Earlier macOS versions have not been verified for this release.
 DaVinci Resolve is required. The new `.pkg` installer bundles the server,
@@ -238,3 +238,7 @@ Add RATS from a scope’s title dropdown to compare High/Mid/Low image areas as 
 RATS remains experimental. It measures the image at GTap, not separate incident lights. A display transform changes the measured relationships; select the appropriate GTap placement and encoding for working-space or finished-image comparisons.
 
 GS → Open Viewer(s) opens a non-modal address window with host status, address selection, Copy Address and Open Address. GTap retains its existing address controls.
+
+## Touch and layout controls — 0.6.21
+
+Touch sliders in Controls and individual scope Settings have larger finger targets. The move handle appears only when more than one scope is open. Hold a grid intersection to reveal its resize handle and activation indicator, then drag; releasing hides it again. RATS displays Current ratio beside its High/Mid/Low legend.

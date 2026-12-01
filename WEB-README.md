@@ -206,3 +206,7 @@ Add RATS from a scope’s title dropdown to compare High/Mid/Low image areas as 
 RATS remains experimental. It measures the image at GTap, not separate incident lights. A display transform changes the measured relationships; select the appropriate GTap placement and encoding for working-space or finished-image comparisons.
 
 GS → Open Viewer(s) opens a non-modal address window with host status, address selection, Copy Address and Open Address. GTap retains its existing address controls.
+
+## Touch and layout controls — 0.6.21
+
+Coarse-pointer Controls and scope Settings ranges use 44px touch targets. Move grips follow the occupied scope count and are hidden for a single scope. Grid junction hit areas remain active while their indicators are hidden; a press reveals the indicator during the existing 600ms hold, with no second activation delay. Release or cancellation hides it. RATS Current ratio shares the legend row and font size. GPU rendering and the deployed online guide are unchanged.
