@@ -60,7 +60,7 @@ if not a.resume:
  for f in (root/'web').glob('*.mjs'):
   if not f.name.endswith('.test.mjs'):shutil.copy2(f,host/'web'/f.name)
  for f in ['package.json','VERSION']:shutil.copy2(root/'web'/f,host/'web'/f)
- shutil.copytree(root/'web/public',host/'web/public',ignore=shutil.ignore_patterns('guide','guide.html','layout-audition','vector-detail-bench.html','vector-detail-bench.mjs','vector-detail-data'))
+ shutil.copytree(root/'web/public',host/'web/public',ignore=shutil.ignore_patterns('guide','guide.html','layout-audition','vector-detail-bench.html','vector-detail-bench.mjs','vector-detail-data','*.test.mjs'))
  (host/'scripts').mkdir()
  for name in ['native-grade-worker.py','gprime-grading.py','gprime-actions.py','contrast-panel-bridge.py','native-contrast-panel-test.py','grading-session.mjs']:
   shutil.copy2(root/'scripts'/name,host/'scripts'/name)

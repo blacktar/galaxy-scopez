@@ -1,1 +1,1 @@
-export const RELEASE={"version": "0.6.17", "date": "20261130"};
+export const RELEASE={"version": "0.6.18", "date": "20261201"};

@@ -27,7 +27,7 @@ Later keeps it available under GS → Enable Resolve controls… .
 
 ## Install and start
 
-This release includes **GTap 1.2.35** and **viewer 0.6.1**.
+This release includes **GTap 1.2.37** and **viewer 0.6.18**.
 The supplied universal GTap binary requires **macOS 27 or later** (Apple silicon
 or Intel). Earlier macOS versions have not been verified for this release.
 DaVinci Resolve is required. The new `.pkg` installer bundles the server,
@@ -222,3 +222,19 @@ Development 0.6.13 removes trace Settings from the three false-color image scope
 Development 0.6.16 protects native socket replies against disconnected clients (SO_NOSIGPIPE), bounds fullscreen feedback to one short read, and rejects expired queued requests before Resolve work. The primary GS grading host monitors the helper’s private endpoint and relaunches an unexpectedly exited app in background/adopt-host mode, at most three times per minute. Intentional Quit removes the endpoint and stops GS; no shortcut is replayed. Adopted helpers can stop the existing managed host normally.
 
 Scope layouts support up to 16 positions in a flexible 4×4 grid. On Scopes, use Add Scope, = to equalize, and ↶ to undo layout changes. Hold a title-bar grip to swap scopes, a border/intersection to resize, or × for one second to close. Each scope retains its normal local controls.
+
+
+## GTap 1.2.37 input declarations
+
+GTap adds explicit Rec.709 Gamma 2.4 and Gamma 2.2 choices, alongside linear, sRGB, Rec.2020 and DWG inputs. Existing saved choice indices remain unchanged. Choose the declaration matching the image at GTap; selecting a declaration does not transform pixels. Legacy BT.709/BT.2020 choices leave transfer unspecified.
+
+A cached `signal.colorimetry` declaration accompanies capture metadata. The viewer inherits complete input declarations for exposure and CIE calculations; incomplete legacy declarations retain manual setup. The RATS image audition defaults to inherited input and requires a manual transfer when GTap does not declare one. A browser refresh loads static viewer changes; the plugin requires installation with Resolve closed and a subsequent user relaunch.
+
+
+## RATS (experimental) — 0.6.18
+
+Add RATS from a scope’s title dropdown to compare High/Mid/Low image areas as linear-light ratios and stops. It inherits complete GTap input declarations and supports direct, combined and three-point calculations, several grouping/averaging methods, and locally averaged 5/10/20% exclusions. The approved defaults are Broad tonal areas, Mean linear light, High:Low and 61% overlay. Pinch/wheel zoom and pan keep the source and overlay aligned; Reset sits before Settings. Scope choices are saved per instance and in portable Settings Presets.
+
+RATS remains experimental. It measures the image at GTap, not separate incident lights. A display transform changes the measured relationships; select the appropriate GTap placement and encoding for working-space or finished-image comparisons.
+
+GS → Open Viewer(s) opens a non-modal address window with host status, address selection, Copy Address and Open Address. GTap retains its existing address controls.

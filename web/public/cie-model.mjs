@@ -1,11 +1,12 @@
 // CIE coordinates from explicitly declared RGB primaries and transfer.
 // Own implementation of standard colourimetry; no project-space inference.
 export const CIE_PRIMARIES={
+ dwg:{name:'DaVinci Wide Gamut',rgb:[[.8,.313],[.1682,.9877],[.079,-.1155]],white:[.3127,.3290],matrix:[.70062239,.14877482,.10105872,.27411851,.87363190,-.14775041,-.09896291,-.13789533,1.32591599]},
  bt709:{name:'Rec.709',rgb:[[.64,.33],[.30,.60],[.15,.06]],white:[.3127,.3290],matrix:[.4123907993,.3575843394,.1804807884,.2126390059,.7151686788,.0721923154,.0193308187,.1191947798,.9505321522]},
  p3d65:{name:'P3-D65',rgb:[[.68,.32],[.265,.69],[.15,.06]],white:[.3127,.3290],matrix:[.4865709486,.2656676932,.1982172852,.2289745641,.6917385218,.0792869141,0,.0451133819,1.0439443689]},
  bt2020:{name:'Rec.2020',rgb:[[.708,.292],[.170,.797],[.131,.046]],white:[.3127,.3290],matrix:[.6369580483,.1446169036,.1688809752,.2627002120,.6779980715,.0593017165,0,.0280726930,1.0609850577]}
 };
-export const CIE_TRANSFERS=['unset','linear','gamma22','gamma24','gamma26','srgb','bt709','pq','hlg'];
+export const CIE_TRANSFERS=['unset','linear','gamma22','gamma24','gamma26','srgb','bt709','pq','hlg','dwgi'];
 export function cieConfig(input={}){
  const ciePrimaries=input.ciePrimaries??'unset',cieTransfer=input.cieTransfer??'unset',cieModel=input.cieModel??'xy';
  if(ciePrimaries!=='unset'&&!CIE_PRIMARIES[ciePrimaries]||!CIE_TRANSFERS.includes(cieTransfer)||!['xy','uv'].includes(cieModel))throw Error('Invalid CIE input primaries, transfer or plot');
@@ -16,6 +17,7 @@ export function cieBounds(model){return model==='uv'?[.65,.65]:[.8,.9];}
 export function decodeCie(v,transfer){
  const sign=Math.sign(v),a=Math.abs(v);
  if(transfer==='linear')return v;
+ if(transfer==='dwgi')return v<=.02740668?v/10.44426855:2**(v/.07329248-7)-.0075;
  if(transfer.startsWith('gamma'))return sign*a**(Number(transfer.slice(5))/10);
  if(transfer==='srgb')return sign*(a<=.04045?a/12.92:((a+.055)/1.055)**2.4);
  if(transfer==='bt709')return sign*(a<.081?a/4.5:((a+.099)/1.099)**(1/.45));

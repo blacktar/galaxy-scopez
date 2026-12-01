@@ -15,6 +15,7 @@ float pqWaveLevel(float3 rgb){
 float cieDecode(float v,uint transfer){
  float a=abs(v),sg=sign(v);
  if(transfer==1)return v;
+ if(transfer==9)return v<=.02740668f?v/10.44426855f:exp2(v/.07329248f-7.f)-.0075f;
  if(transfer>=2&&transfer<=4)return sg*pow(a,transfer==2?2.2f:transfer==3?2.4f:2.6f);
  if(transfer==5)return sg*(a<=.04045f?a/12.92f:pow((a+.055f)/1.055f,2.4f));
  if(transfer==6)return sg*(a<.081f?a/4.5f:pow((a+.099f)/1.099f,1.f/.45f));

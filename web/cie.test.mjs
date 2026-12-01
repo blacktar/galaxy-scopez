@@ -15,7 +15,7 @@ test('CIE does not infer unknown input colourimetry and validates explicit choic
 test('CIE plots known primaries and D65 correctly in xy and u-prime/v-prime',()=>{
  for(const ciePrimaries of Object.keys(CIE_PRIMARIES))for(const cieModel of ['xy','uv']){
   const c=cieConfig({ciePrimaries,cieModel,cieTransfer:'linear'});
-  for(let i=0;i<3;i++){const p=ciePoint([0,0,0].map((_,j)=>Number(i===j)),c),target=xyToCie(...CIE_PRIMARIES[ciePrimaries].rgb[i],cieModel);p.forEach((v,k)=>close(v,target[k]));}
+  for(let i=0;i<3;i++){const p=ciePoint([0,0,0].map((_,j)=>Number(i===j)),c);if(ciePrimaries==='dwg'&&i===2){assert.equal(p,null);continue;}const target=xyToCie(...CIE_PRIMARIES[ciePrimaries].rgb[i],cieModel);p.forEach((v,k)=>close(v,target[k],ciePrimaries==='dwg'?1e-7:2e-8));}
   const white=ciePoint([1,1,1],c),expected=cieModel==='xy'?[.3127,.3290]:[.1978300066428368,.468319994938791];white.forEach((v,i)=>close(v,expected[i]));
   const grey=ciePoint([.18,.18,.18],c);grey.forEach((v,i)=>close(v,white[i]));
  }

@@ -5,6 +5,10 @@ final class HostApp: NSObject, NSApplicationDelegate {
     var item: NSStatusItem!
     var child: Process?
     var log: FileHandle?
+    var viewerWindow: NSWindow?
+    var viewerAddresses = NSPopUpButton(frame: .zero, pullsDown: false)
+    var viewerHostStatus = NSTextField(labelWithString: "Scopes host: checking…")
+    var viewerRefreshTimer: Timer?
     var nativeControls: NativeResolveServer?
     var adoptedHost = false
     var stopping = false
@@ -17,7 +21,7 @@ final class HostApp: NSObject, NSApplicationDelegate {
         item.button?.toolTip = "Galaxy Scopez"
         let menu = NSMenu()
         menu.addItem(status)
-        for (title, selector) in [("Open Viewer", #selector(viewer)), ("Enable Resolve controls…", #selector(enableResolveControls)), ("Open User Guide", #selector(guide)), ("Start Server", #selector(start)), ("Stop Server", #selector(stop)), ("Show Log", #selector(showLog)), ("About Galaxy Scopes", #selector(about)), ("Quit Galaxy Scopez", #selector(quit))] {
+        for (title, selector) in [("Open Viewer(s)", #selector(viewer)), ("Enable Resolve controls…", #selector(enableResolveControls)), ("Open User Guide", #selector(guide)), ("Start Server", #selector(start)), ("Stop Server", #selector(stop)), ("Show Log", #selector(showLog)), ("About Galaxy Scopes", #selector(about)), ("Quit Galaxy Scopez", #selector(quit))] {
             let entry = NSMenuItem(title: title, action: selector, keyEquivalent: "")
             entry.target = self
             menu.addItem(entry)
@@ -135,7 +139,72 @@ final class HostApp: NSObject, NSApplicationDelegate {
         }
     }
     @objc func enableResolveControls() { explainResolveControls() }
-    @objc func viewer() { NSWorkspace.shared.open(URL(string: "http://localhost:8765/scopes.html")!) }
+    @objc func viewer() {
+        if viewerWindow == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 150), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.title = "Open Viewer(s)"
+            window.isReleasedWhenClosed = false
+            viewerAddresses.addItem(withTitle: "http://localhost:8765/scopes.html")
+            viewerAddresses.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            let addressRow = NSStackView(views: [NSTextField(labelWithString: "Scopes Address:"), viewerAddresses])
+            addressRow.orientation = .horizontal
+            addressRow.spacing = 10
+            let copy = NSButton(title: "Copy Address", target: self, action: #selector(copyViewerAddress))
+            let open = NSButton(title: "Open Address", target: self, action: #selector(openViewerAddress))
+            let close = NSButton(title: "Close", target: self, action: #selector(closeViewerAddresses))
+            let buttons = NSStackView(views: [copy, open, close])
+            buttons.orientation = .horizontal
+            buttons.spacing = 10
+            let stack = NSStackView(views: [viewerHostStatus, addressRow, buttons])
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = 16
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            window.contentView!.addSubview(stack)
+            NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: window.contentView!.leadingAnchor, constant: 20), stack.trailingAnchor.constraint(equalTo: window.contentView!.trailingAnchor, constant: -20), stack.topAnchor.constraint(equalTo: window.contentView!.topAnchor, constant: 20), addressRow.widthAnchor.constraint(equalTo: stack.widthAnchor)])
+            window.center()
+            viewerWindow = window
+        }
+        viewerWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        refreshViewerAddresses()
+        viewerRefreshTimer?.invalidate()
+        viewerRefreshTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            if self.viewerWindow?.isVisible == true { self.refreshViewerAddresses() }
+            else { self.viewerRefreshTimer?.invalidate(); self.viewerRefreshTimer = nil }
+        }
+    }
+    func refreshViewerAddresses() {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:8765/api/tap-info")!)
+        request.timeoutInterval = 2
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+            let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let addresses = text.components(separatedBy: .newlines).filter { $0.hasPrefix("http://") || $0.hasPrefix("https://") }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.viewerHostStatus.stringValue = error == nil && (response as? HTTPURLResponse)?.statusCode == 200 ? "Scopes host: connected" : "Scopes host: stopped or unavailable"
+                if !addresses.isEmpty {
+                    let selected = self.viewerAddresses.titleOfSelectedItem
+                    if self.viewerAddresses.itemTitles != addresses {
+                        self.viewerAddresses.removeAllItems()
+                        self.viewerAddresses.addItems(withTitles: addresses)
+                        if let selected = selected, addresses.contains(selected) { self.viewerAddresses.selectItem(withTitle: selected) }
+                    }
+                }
+            }
+        }.resume()
+    }
+    @objc func copyViewerAddress() {
+        guard let address = viewerAddresses.titleOfSelectedItem else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(address, forType: .string)
+    }
+    @objc func openViewerAddress() {
+        guard let address = viewerAddresses.titleOfSelectedItem, let url = URL(string: address) else { return }
+        NSWorkspace.shared.open(url)
+    }
+    @objc func closeViewerAddresses() { viewerWindow?.close() }
     @objc func guide() { NSWorkspace.shared.open(URL(string: "https://vidarandersen.com/dmz/galaxyscopez/")!) }
     @objc func about() {
         let alert = NSAlert()

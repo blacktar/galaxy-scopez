@@ -190,3 +190,19 @@ On touch AppleWebKit the viewer owns the scope GPU context/program. Each acceler
 Touch AppleWebKit output targets reserve bounded viewport/zoom capacity when initialized (screen-based edge, at least2048 and reserve cap3072, subject to hardware limits). Ordinary scope resizing changes the viewport/readback rectangle without reallocating GPU storage. Actual output dimensions and shader sampling remain unchanged; only the GPU allocation capacity differs. CPU readback buffers continue to match the displayed raster.
 
 High-detail or smoothed vector/DoubleD traces on managed GPU targets use an exact-density R32F prepass. The existing bin-integration shader runs once per pixel; the final shader applies the original 7×7 kernel to the float density before gain/log/brightness. One root-owned float workspace is shared by panels and reserves output capacity. This preserves Q4 analysis data and avoids repeating bin integration for each smoothing tap. EXT_color_buffer_float capability is checked; the classic shader remains available without it.
+
+
+## GTap 1.2.37 input declarations
+
+GTap adds explicit Rec.709 Gamma 2.4 and Gamma 2.2 choices, alongside linear, sRGB, Rec.2020 and DWG inputs. Existing saved choice indices remain unchanged. Choose the declaration matching the image at GTap; selecting a declaration does not transform pixels. Legacy BT.709/BT.2020 choices leave transfer unspecified.
+
+A cached `signal.colorimetry` declaration accompanies capture metadata. The viewer inherits complete input declarations for exposure and CIE calculations; incomplete legacy declarations retain manual setup. The RATS image audition defaults to inherited input and requires a manual transfer when GTap does not declare one. A browser refresh loads static viewer changes; the plugin requires installation with Resolve closed and a subsequent user relaunch.
+
+
+## RATS (experimental) — 0.6.18
+
+Add RATS from a scope’s title dropdown to compare High/Mid/Low image areas as linear-light ratios and stops. It inherits complete GTap input declarations and supports direct, combined and three-point calculations, several grouping/averaging methods, and locally averaged 5/10/20% exclusions. The approved defaults are Broad tonal areas, Mean linear light, High:Low and 61% overlay. Pinch/wheel zoom and pan keep the source and overlay aligned; Reset sits before Settings. Scope choices are saved per instance and in portable Settings Presets.
+
+RATS remains experimental. It measures the image at GTap, not separate incident lights. A display transform changes the measured relationships; select the appropriate GTap placement and encoding for working-space or finished-image comparisons.
+
+GS → Open Viewer(s) opens a non-modal address window with host status, address selection, Copy Address and Open Address. GTap retains its existing address controls.
