@@ -27,7 +27,7 @@ Later keeps it available under GS → Enable Resolve controls… .
 
 ## Install and start
 
-This release includes **GTap 1.2.37** and **viewer 0.6.21**.
+This release includes **GTap 1.2.39** and **viewer 0.6.22**.
 The supplied universal GTap binary requires **macOS 27 or later** (Apple silicon
 or Intel). Earlier macOS versions have not been verified for this release.
 DaVinci Resolve is required. The new `.pkg` installer bundles the server,
@@ -242,3 +242,12 @@ GS → Open Viewer(s) opens a non-modal address window with host status, address
 ## Touch and layout controls — 0.6.21
 
 Touch sliders in Controls and individual scope Settings have larger finger targets. The move handle appears only when more than one scope is open. Hold a grid intersection to reveal its resize handle and activation indicator, then drag; releasing hides it again. RATS displays Current ratio beside its High/Mid/Low legend.
+
+
+## Cube resolution and local attenuation — 0.6.22
+
+Cube resolution is independent of Q: 256³ is the default, with 128³ for lighter interaction and 512³/1024³ for detailed still inspection. Existing saved resolution choices remain valid. Per-cube header controls select resolution and optional75%/100% RGB/CMY amplitude markers; working-space inputs hide display markers.
+
+GTap1.2.39 computes cube-only0–1 histograms with bounded Metal hash storage. The sender reads/sorts occupied bins and reports GPU versus total native time separately; other scope configurations retain their existing analysis paths. Exact sparse CPU fallback supports high resolutions without n³ allocations. The wire carries index/count pairs and remains bounded by source pixels.
+
+Local Settings Gain reaches1/256×. The Brightness slider spans0–100%; zero hides traces while retaining reference guides. Global controls retain their existing slider ranges and relative adjustment behavior.

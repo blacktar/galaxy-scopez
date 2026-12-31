@@ -1,4 +1,4 @@
-export function traceStyle(value={}){return {smooth:value.smooth===true,gain:Number.isFinite(Number(value.gain))?Math.max(1/16,Math.min(16,Number(value.gain))):1,brightness:Number.isFinite(Number(value.brightness))?Math.max(10,Math.min(400,Number(value.brightness))):100};}
+export function traceStyle(value={}){return {smooth:value.smooth===true,gain:Number.isFinite(Number(value.gain))?Math.max(1/256,Math.min(16,Number(value.gain))):1,brightness:Number.isFinite(Number(value.brightness))?Math.max(0,Math.min(400,Number(value.brightness))):100};}
 // Display-only density filtering, before gain/log compression and brightness.
 // A retained sharp component keeps isolated excursions visible.
 export const SMOOTH_KERNEL=[1,6,15,20,15,6,1];

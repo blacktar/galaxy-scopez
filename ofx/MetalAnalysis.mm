@@ -18,11 +18,15 @@ std::string json(id object){NSError*e=nil;NSData*d=[NSJSONSerialization dataWith
 float unorder(uint32_t u){u=(u&0x80000000)?u^0x80000000:~u;float f;std::memcpy(&f,&u,4);return f;}
 void append32(std::vector<uint8_t>&b,uint32_t v){for(int i=0;i<4;i++)b.push_back(uint8_t(v>>(8*i)));}
 }
+}
+#include "CubeSparseMetal.hpp"
+namespace tap {
 std::vector<std::string> analysisRequests(const std::string&text){@autoreleasepool{std::vector<std::string> result;NSData*data=[NSData dataWithBytes:text.data() length:text.size()];id list=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];if([list isKindOfClass:[NSArray class]]&&[list count]<=4)for(id item in list)if([item isKindOfClass:[NSDictionary class]])result.push_back(json(item));return result;}}
 AnalysisResult metalAnalyze(const SharedRGB&rgb,int width,int height,const std::string&request,bool bt709,bool profile,double pixelAspect){@autoreleasepool{
  auto begin=profile?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};auto&w=workspace();std::unique_lock<std::mutex>lock(w.mutex);
  if(!rgb.data||!rgb.metalBuffer||rgb.size!=size_t(width)*height*3)throw std::runtime_error("Metal analysis requires leased capture buffer");
  NSData*rd=[NSData dataWithBytes:request.data() length:request.size()];id parsed=[NSJSONSerialization JSONObjectWithData:rd options:NSJSONReadingMutableContainers error:nil];if(![parsed isKindOfClass:[NSDictionary class]])throw std::runtime_error("Invalid analysis request");NSMutableDictionary*d=parsed;
+ if([d[@"activeScopes"] isEqual:@[@8]]&&[d[@"isolation"] isEqual:@"off"]&&[d[@"min"] doubleValue]==0&&[d[@"max"] doubleValue]==1)return sparseMetalCube(rgb,width,height,request,d,profile);
  auto num=[&](NSString*key,double fallback){id v=d[key];return [v isKindOfClass:[NSNumber class]]?[v doubleValue]:fallback;};
  Config c{};c.width=width;c.height=height;c.x0=num(@"x0",0);c.y0=num(@"y0",0);c.x1=num(@"x1",width);c.y1=num(@"y1",height);c.levels=num(@"levels",1024);c.vs=num(@"vectorSize",512);c.n=num(@"cubeResolution",32);c.ww=num(@"waveWidth",512);c.hb=num(@"histBins",c.levels);c.tw=num(@"twinWidth",512);c.th=num(@"twinHeight",1024);c.ns=num(@"satlumSize",256);c.nh=num(@"hueBins",360);c.mn=num(@"min",0);c.mx=num(@"max",1);c.zoom=num(@"vectorZoom",1);c.tx=num(@"twinX",1.25);c.ty=num(@"twinY",2.5);c.lo=num(@"lowCut",.25);c.hi=num(@"highCut",.75);c.kr=bt709?.2126f:.2627f;c.kb=bt709?.0722f:.0593f;c.kg=bt709?.7152f:.6780f;
  if(c.ww<512||c.ww>2048||c.ww%512||c.hb<1024||c.hb>16384||c.tw<512||c.tw>2048||c.th!=c.tw*2||c.ns<256||c.ns>1024||c.nh<360||c.nh>1440||c.x0>=c.x1||c.y0>=c.y1||c.x1>c.width||c.y1>c.height||c.width*c.height>16777216||(c.levels!=1024&&c.levels!=4096)||(c.vs!=512&&c.vs!=1024&&c.vs!=1536&&c.vs!=2048)||(c.n!=16&&c.n!=32&&c.n!=64&&c.n!=128)||!std::isfinite(c.mn)||!std::isfinite(c.mx)||c.mx<=c.mn||!std::isfinite(c.zoom)||c.zoom<1||c.zoom>16||!(c.tx>0)||!(c.ty>0)||c.lo<0||c.hi>1||c.lo>=c.hi)throw std::runtime_error("Invalid Metal scope configuration");

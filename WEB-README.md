@@ -210,3 +210,12 @@ GS → Open Viewer(s) opens a non-modal address window with host status, address
 ## Touch and layout controls — 0.6.21
 
 Coarse-pointer Controls and scope Settings ranges use 44px touch targets. Move grips follow the occupied scope count and are hidden for a single scope. Grid junction hit areas remain active while their indicators are hidden; a press reveals the indicator during the existing 600ms hold, with no second activation delay. Release or cancellation hides it. RATS Current ratio shares the legend row and font size. GPU rendering and the deployed online guide are unchanged.
+
+
+## Cube resolution and local attenuation — 0.6.22
+
+Cube resolution is independent of Q: 256³ is the default, with 128³ for lighter interaction and 512³/1024³ for detailed still inspection. Existing saved resolution choices remain valid. Per-cube header controls select resolution and optional75%/100% RGB/CMY amplitude markers; working-space inputs hide display markers.
+
+GTap1.2.39 computes cube-only0–1 histograms with bounded Metal hash storage. The sender reads/sorts occupied bins and reports GPU versus total native time separately; other scope configurations retain their existing analysis paths. Exact sparse CPU fallback supports high resolutions without n³ allocations. The wire carries index/count pairs and remains bounded by source pixels.
+
+Local Settings Gain reaches1/256×. The Brightness slider spans0–100%; zero hides traces while retaining reference guides. Global controls retain their existing slider ranges and relative adjustment behavior.

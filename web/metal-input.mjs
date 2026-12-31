@@ -1,3 +1,4 @@
+import {decodeSparseMetal} from './sparse-metal-input.mjs';
 import {exposureSize} from './public/exposure-model.mjs';
 import {sourceColourNames} from './public/source-channel-colour.mjs';
 import {cieReady} from './public/cie-model.mjs';
@@ -7,6 +8,7 @@ import {configuration} from './scopes.mjs';
 import {FIELDS,scopeFields,packPlanes} from './public/scope-wire.mjs';
 export function decodeAnalysis(buffer,h,meta,signal,{compact=false}={}){
  const analysis=meta.analysis;if(analysis?.schema!==2||analysis.backend!=='Metal full-pixel float32 / uint32 counts')throw Error('Unsupported Metal analysis');
+ if(analysis.summary?.cubeEncoding==='index-count-v1')return decodeSparseMetal(buffer,h,meta,signal);
  const c=configuration(analysis.config),fields=scopeFields({config:c}),x1=c.x1??h.width,y1=c.y1??h.height;if(c.x0>=x1||c.y0>=y1||x1>h.width||y1>h.height)throw Error('Invalid Metal ROI');
  if(c.activeScopes.includes(16)&&analysis.summary?.exposureImage!==1)throw Error('Exposure images require GTap 1.2.36 or later.');
  if(c.activeScopes.includes(15)&&analysis.summary?.histY!==1)throw Error('Y histogram requires GTap 1.2.35 or later.');
